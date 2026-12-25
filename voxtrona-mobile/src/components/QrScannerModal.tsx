@@ -9,6 +9,8 @@ interface Props {
 
 export const QrScannerModal: React.FC<Props> = ({ onScanSuccess, onClose }) => {
   const scannerRef = useRef<Html5Qrcode | null>(null);
+  const onScanRef = useRef(onScanSuccess);
+  onScanRef.current = onScanSuccess;
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -17,6 +19,21 @@ export const QrScannerModal: React.FC<Props> = ({ onScanSuccess, onClose }) => {
     const scanner = new Html5Qrcode(elementId);
     scannerRef.current = scanner;
 
+    const safeStop = async () => {
+      try {
+        if (scanner.isScanning) {
+          await scanner.stop();
+        }
+      } catch {
+        // ignore
+      }
+      try {
+        scanner.clear();
+      } catch {
+        // ignore
+      }
+    };
+
     scanner
       .start(
         { facingMode: "environment" },
@@ -24,10 +41,7 @@ export const QrScannerModal: React.FC<Props> = ({ onScanSuccess, onClose }) => {
         (decodedText) => {
           if (!active) return;
           active = false;
-          scanner
-            .stop()
-            .catch(() => {})
-            .finally(() => onScanSuccess(decodedText));
+          safeStop().finally(() => onScanRef.current(decodedText));
         },
         () => {
           // ignore per-frame scan misses
@@ -44,9 +58,9 @@ export const QrScannerModal: React.FC<Props> = ({ onScanSuccess, onClose }) => {
 
     return () => {
       active = false;
-      scanner.stop().catch(() => {});
+      safeStop();
     };
-  }, [onScanSuccess]);
+  }, []);
 
   return (
     <div className="fixed inset-0 z-50 bg-black/95 flex flex-col safe-pt safe-pb">

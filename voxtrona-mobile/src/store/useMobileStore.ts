@@ -87,6 +87,7 @@ interface MobileStore {
   activeTab: MobileTab;
   outputTarget: OutputTarget;
   wsStatus: "disconnected" | "connecting" | "connected" | "error";
+  wsError: string | null;
   desktopOnline: boolean;
   desktopState: DesktopNowPlaying | null;
   snapshot: CloudLibrarySnapshot;
@@ -135,9 +136,10 @@ export const useMobileStore = create<MobileStore>((set, get) => ({
   activeTab: "player",
   outputTarget: "desktop",
   wsStatus: "disconnected",
+  wsError: null,
   desktopOnline: false,
   desktopState: null,
-  snapshot: loadJson<CloudLibrarySnapshot>(SNAPSHOT_KEY, emptySnapshot),
+  snapshot: { ...emptySnapshot, ...loadJson<Partial<CloudLibrarySnapshot>>(SNAPSHOT_KEY, emptySnapshot) },
   searchResults: [],
   searchLoading: false,
   toast: null,
@@ -186,9 +188,8 @@ export const useMobileStore = create<MobileStore>((set, get) => ({
     };
 
     saveJson(CREDS_KEY, creds);
-    set({ creds, activeTab: "player" });
+    set({ creds, activeTab: "player", wsError: null });
     get().showToast(`Paired with ${creds.desktopName}!`);
-    get().connectWs();
     get().pullLibrarySnapshot().catch(() => {});
   },
 
@@ -209,9 +210,30 @@ export const useMobileStore = create<MobileStore>((set, get) => ({
       activeWs = null;
     }
 
-    set({ wsStatus: "connecting" });
-    const url = `${toWsUrl(creds.relayUrl)}/ws?room=${encodeURIComponent(creds.roomId)}&token=${encodeURIComponent(creds.deviceToken)}&role=mobile`;
-    const ws = new WebSocket(url);
+    const wsBase = toWsUrl(creds.relayUrl);
+    if (
+      typeof window !== "undefined" &&
+      window.location.protocol === "https:" &&
+      wsBase.startsWith("ws://")
+    ) {
+      const msg = "Relay URL uses HTTP (ws://), which is blocked on HTTPS Vercel. Use an HTTPS Relay URL (e.g. Render or cloudflared tunnel).";
+      set({ wsStatus: "error", wsError: msg, desktopOnline: false });
+      get().showToast("Relay URL must be HTTPS on Vercel");
+      return;
+    }
+
+    set({ wsStatus: "connecting", wsError: null });
+    const url = `${wsBase}/ws?room=${encodeURIComponent(creds.roomId)}&token=${encodeURIComponent(creds.deviceToken)}&role=mobile`;
+
+    let ws: WebSocket;
+    try {
+      ws = new WebSocket(url);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Failed to open WebSocket connection";
+      set({ wsStatus: "error", wsError: msg, desktopOnline: false });
+      get().showToast(msg);
+      return;
+    }
     activeWs = ws;
 
     ws.onopen = () => {

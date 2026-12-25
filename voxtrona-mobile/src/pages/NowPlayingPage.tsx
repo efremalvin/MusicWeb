@@ -34,6 +34,7 @@ export const NowPlayingPage: React.FC = () => {
     setOutputTarget,
     desktopOnline,
     desktopState,
+    wsError,
     sendRemoteCmd,
   } = useMobileStore();
 
@@ -80,12 +81,12 @@ export const NowPlayingPage: React.FC = () => {
   const isDesktop = outputTarget === "desktop";
 
   const title = isDesktop
-    ? desktopState?.track.title || "Waiting for Desktop"
+    ? desktopState?.track?.title || "Waiting for Desktop"
     : phoneState.track?.title || "No Phone Audio Playing";
   const artist = isDesktop
-    ? desktopState?.track.artist || (desktopOnline ? creds?.desktopName || "Connected" : "Desktop Offline")
+    ? desktopState?.track?.artist || (desktopOnline ? creds?.desktopName || "Connected" : "Desktop Offline")
     : phoneState.track?.artist || "Pick a Radio station or Search YouTube Music";
-  const artwork = isDesktop ? desktopState?.track.artwork_url : phoneState.track?.artwork_url;
+  const artwork = isDesktop ? desktopState?.track?.artwork_url : phoneState.track?.artwork_url;
   const isPlaying = isDesktop ? Boolean(desktopState?.is_playing) : phoneState.isPlaying;
   const position = isDesktop ? interpPos : phoneState.position;
   const duration = isDesktop ? desktopState?.duration_secs || 0 : phoneState.duration;
@@ -132,13 +133,20 @@ export const NowPlayingPage: React.FC = () => {
         </button>
       </div>
 
+      {/* Connection error banner if any */}
+      {isDesktop && wsError && (
+        <div className="rounded-2xl px-3.5 py-2.5 bg-rose-500/15 border border-rose-500/30 text-[11px] text-rose-200 leading-relaxed">
+          {wsError}
+        </div>
+      )}
+
       {/* Desktop Sub-view Switcher (Controls / Lyrics / Queue) */}
       {isDesktop && (
         <div className="flex items-center justify-center gap-2">
           {[
             { id: "controls" as const, label: "Player", icon: Disc3 },
             { id: "lyrics" as const, label: "Live Lyrics", icon: Mic2 },
-            { id: "queue" as const, label: `Queue (${desktopState?.queue.length || 0})`, icon: ListMusic },
+            { id: "queue" as const, label: `Queue (${desktopState?.queue?.length || 0})`, icon: ListMusic },
           ].map((t) => {
             const Icon = t.icon;
             const active = subTab === t.id;
