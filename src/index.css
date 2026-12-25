@@ -1,0 +1,481 @@
+@import "tailwindcss";
+
+@theme {
+  --color-canvas: var(--vx-bg);
+  --color-surface-1: var(--vx-surface-1);
+  --color-surface-2: var(--vx-surface-2);
+  --color-surface-3: var(--vx-surface-3);
+  --color-border-subtle: var(--vx-border);
+  --color-border-strong: var(--vx-border-strong);
+  --color-primary: var(--vx-text);
+  --color-muted: var(--vx-text-muted);
+  --color-subtle: var(--vx-text-subtle);
+  --color-accent: var(--vx-accent);
+  --color-accent-2: var(--vx-accent-2);
+  --color-accent-fg: var(--vx-accent-fg);
+  --color-success: var(--vx-success);
+  --color-warn: var(--vx-warn);
+  --color-danger: var(--vx-danger);
+  --color-info: var(--vx-info);
+}
+
+:root {
+  color-scheme: light dark;
+
+  /* Dark defaults (fallback for older engines) */
+  --vx-bg: #08080f;
+  --vx-surface-1: rgba(18, 18, 30, 0.76);
+  --vx-surface-2: rgba(26, 26, 44, 0.9);
+  --vx-surface-3: rgba(255, 255, 255, 0.06);
+  --vx-surface-hover: rgba(255, 255, 255, 0.11);
+  --vx-surface-active: rgba(255, 255, 255, 0.14);
+  --vx-chrome: rgba(8, 8, 16, 0.72);
+  --vx-input-bg: rgba(0, 0, 0, 0.42);
+  --vx-border: rgba(255, 255, 255, 0.09);
+  --vx-border-strong: rgba(255, 255, 255, 0.18);
+
+  --vx-text: #f4f4f9;
+  --vx-text-muted: #a1a1b5;
+  --vx-text-subtle: #71718a;
+
+  --vx-accent: #8b5cf6;
+  --vx-accent-2: #38bdf8;
+  --vx-accent-glow: rgba(139, 92, 246, 0.36);
+  --vx-accent-fg: #ffffff;
+
+  --vx-success: #34d399;
+  --vx-warn: #fbbf24;
+  --vx-danger: #fb7185;
+  --vx-info: #38bdf8;
+
+  /* Structural customization tokens (used by Theme Studio in Fase 2) */
+  --vx-radius: 16px;
+  --vx-blur: 22px;
+  --vx-density: 1;
+  --vx-font-scale: 1;
+
+  --vx-font-display: "Space Grotesk Variable", "Inter Variable", system-ui, sans-serif;
+  --vx-font-body: "Inter Variable", system-ui, sans-serif;
+  --vx-font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+
+  --scrollbar-thumb: rgba(148, 163, 184, 0.36);
+  --scrollbar-track: transparent;
+  accent-color: var(--vx-accent);
+}
+
+/* Explicit Light Scheme Tokens (high contrast >= 4.5:1 AA) */
+:root[data-color-scheme="light"] {
+  color-scheme: light;
+  --vx-bg: #f4f6fb;
+  --vx-surface-1: rgba(255, 255, 255, 0.82);
+  --vx-surface-2: rgba(255, 255, 255, 0.96);
+  --vx-surface-3: rgba(15, 23, 42, 0.05);
+  --vx-surface-hover: rgba(15, 23, 42, 0.09);
+  --vx-surface-active: rgba(15, 23, 42, 0.13);
+  --vx-chrome: rgba(248, 250, 252, 0.86);
+  --vx-input-bg: rgba(255, 255, 255, 0.92);
+  --vx-border: rgba(15, 23, 42, 0.1);
+  --vx-border-strong: rgba(15, 23, 42, 0.2);
+
+  --vx-text: #0f172a;
+  --vx-text-muted: #475569;
+  --vx-text-subtle: #64748b;
+
+  --vx-accent: #6d28d9;
+  --vx-accent-2: #0284c7;
+  --vx-accent-glow: rgba(109, 40, 217, 0.22);
+  --vx-accent-fg: #ffffff;
+
+  --vx-success: #047857;
+  --vx-warn: #b45309;
+  --vx-danger: #be123c;
+  --vx-info: #0369a1;
+
+  --scrollbar-thumb: rgba(71, 85, 105, 0.38);
+  --scrollbar-track: transparent;
+}
+
+:root[data-color-scheme="dark"] {
+  color-scheme: dark;
+}
+
+/* Auto system mode using light-dark() when data-color-scheme="auto" */
+@supports (color: light-dark(white, black)) {
+  :root[data-color-scheme="auto"] {
+    color-scheme: light dark;
+    --vx-bg: light-dark(#f4f6fb, #08080f);
+    --vx-surface-1: light-dark(rgba(255, 255, 255, 0.82), rgba(18, 18, 30, 0.76));
+    --vx-surface-2: light-dark(rgba(255, 255, 255, 0.96), rgba(26, 26, 44, 0.9));
+    --vx-surface-3: light-dark(rgba(15, 23, 42, 0.05), rgba(255, 255, 255, 0.06));
+    --vx-surface-hover: light-dark(rgba(15, 23, 42, 0.09), rgba(255, 255, 255, 0.11));
+    --vx-surface-active: light-dark(rgba(15, 23, 42, 0.13), rgba(255, 255, 255, 0.14));
+    --vx-chrome: light-dark(rgba(248, 250, 252, 0.86), rgba(8, 8, 16, 0.72));
+    --vx-input-bg: light-dark(rgba(255, 255, 255, 0.92), rgba(0, 0, 0, 0.42));
+    --vx-border: light-dark(rgba(15, 23, 42, 0.1), rgba(255, 255, 255, 0.09));
+    --vx-border-strong: light-dark(rgba(15, 23, 42, 0.2), rgba(255, 255, 255, 0.18));
+    --vx-text: light-dark(#0f172a, #f4f4f9);
+    --vx-text-muted: light-dark(#475569, #a1a1b5);
+    --vx-text-subtle: light-dark(#64748b, #71718a);
+    --vx-success: light-dark(#047857, #34d399);
+    --vx-warn: light-dark(#b45309, #fbbf24);
+    --vx-danger: light-dark(#be123c, #fb7185);
+    --vx-info: light-dark(#0369a1, #38bdf8);
+    --scrollbar-thumb: light-dark(rgba(71, 85, 105, 0.38), rgba(148, 163, 184, 0.36));
+  }
+}
+
+* {
+  box-sizing: border-box;
+  user-select: none;
+}
+
+input,
+textarea {
+  user-select: text;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--vx-accent) 32%, transparent);
+  color: var(--vx-text);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--vx-bg);
+  color: var(--vx-text);
+  font-family: var(--vx-font-body);
+  font-size: calc(16px * var(--vx-font-scale));
+}
+
+.font-display {
+  font-family: var(--vx-font-display);
+}
+
+.font-mono-tech {
+  font-family: var(--vx-font-mono);
+}
+
+/* Semantic surface primitives */
+.vx-chrome {
+  background: var(--vx-chrome);
+  backdrop-filter: blur(var(--vx-blur)) saturate(145%);
+  -webkit-backdrop-filter: blur(var(--vx-blur)) saturate(145%);
+}
+
+.vx-glass {
+  background: var(--vx-surface-1);
+  backdrop-filter: blur(var(--vx-blur)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--vx-blur)) saturate(140%);
+  border: 1px solid var(--vx-border);
+}
+
+.vx-glass-strong {
+  background: var(--vx-surface-2);
+  backdrop-filter: blur(calc(var(--vx-blur) + 6px)) saturate(160%);
+  -webkit-backdrop-filter: blur(calc(var(--vx-blur) + 6px)) saturate(160%);
+  border: 1px solid var(--vx-border-strong);
+}
+
+.vx-surface-subtle {
+  background: var(--vx-surface-3);
+  border: 1px solid var(--vx-border);
+}
+
+.vx-input {
+  background: var(--vx-input-bg);
+  border: 1px solid var(--vx-border);
+  color: var(--vx-text);
+}
+
+.vx-input::placeholder {
+  color: var(--vx-text-subtle);
+}
+
+.vx-input:focus {
+  outline: none;
+  border-color: var(--vx-accent-2);
+}
+
+.vx-hover:hover {
+  background: var(--vx-surface-hover);
+}
+
+.vx-active-row {
+  background: var(--vx-surface-active);
+  border-color: color-mix(in srgb, var(--vx-accent-2) 45%, transparent);
+}
+
+/* Semantic status badges with automatic light/dark readability */
+.vx-badge-success {
+  background: color-mix(in srgb, var(--vx-success) 16%, transparent);
+  color: var(--vx-success);
+  border: 1px solid color-mix(in srgb, var(--vx-success) 35%, transparent);
+}
+
+.vx-badge-warn {
+  background: color-mix(in srgb, var(--vx-warn) 16%, transparent);
+  color: var(--vx-warn);
+  border: 1px solid color-mix(in srgb, var(--vx-warn) 35%, transparent);
+}
+
+.vx-badge-danger {
+  background: color-mix(in srgb, var(--vx-danger) 16%, transparent);
+  color: var(--vx-danger);
+  border: 1px solid color-mix(in srgb, var(--vx-danger) 35%, transparent);
+}
+
+.vx-badge-info {
+  background: color-mix(in srgb, var(--vx-info) 16%, transparent);
+  color: var(--vx-info);
+  border: 1px solid color-mix(in srgb, var(--vx-info) 35%, transparent);
+}
+
+.vx-badge-accent {
+  background: color-mix(in srgb, var(--vx-accent) 18%, transparent);
+  color: var(--vx-accent);
+  border: 1px solid color-mix(in srgb, var(--vx-accent) 38%, transparent);
+}
+
+/* Global accessible focus ring */
+:focus-visible {
+  outline: 2px solid var(--vx-accent-2);
+  outline-offset: 2px;
+}
+
+/* Modern scrollbar styling per Modern Web Guidance with legacy fallback */
+.vx-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  .vx-scroll {
+    scrollbar-width: auto;
+  }
+  .vx-scroll::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  .vx-scroll::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+  .vx-scroll::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
+/* Custom audiophile fader styling */
+input[type="range"].vx-slider {
+  accent-color: var(--vx-accent);
+  cursor: pointer;
+}
+
+input[type="range"].vx-vertical {
+  writing-mode: vertical-lr;
+  direction: rtl;
+  appearance: slider-vertical;
+  width: 22px;
+  height: 180px;
+  accent-color: var(--vx-accent);
+  cursor: pointer;
+}
+
+/* Cyberpunk perspective horizon grid background */
+.vx-cyber-grid {
+  background-image:
+    linear-gradient(to right, color-mix(in srgb, var(--vx-accent) 12%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in srgb, var(--vx-accent-2) 10%, transparent) 1px, transparent 1px);
+  background-size: 42px 42px;
+}
+
+@keyframes vx-pulse-slow {
+  0%, 100% {
+    opacity: 0.42;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.68;
+    transform: scale(1.06);
+  }
+}
+
+.animate-ambient-glow {
+  animation: vx-pulse-slow 9s ease-in-out infinite;
+}
+
+/* Apple Music-style 60fps Lyrics helpers */
+.vx-lyrics-mask {
+  mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    black 11%,
+    black 88%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    transparent 0%,
+    black 11%,
+    black 88%,
+    transparent 100%
+  );
+}
+
+.vx-word-fill {
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  will-change: transform;
+  transition: transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vx-lyric-line {
+  will-change: transform, opacity, filter;
+  transition:
+    transform 620ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 540ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 580ms cubic-bezier(0.22, 1, 0.36, 1),
+    text-shadow 580ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vx-apple-lyrics-font {
+  font-family: "Inter Variable", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+}
+
+@keyframes vx-interlude-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.vx-interlude-enter {
+  animation: vx-interlude-in 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes vx-mesh-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1.18) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(2%, -2%, 0) scale(1.26) rotate(4deg);
+  }
+}
+
+.vx-mesh-bg {
+  animation: vx-mesh-drift 18s ease-in-out infinite;
+}
+
+@keyframes vx-page-fade {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.vx-page-enter {
+  animation: vx-page-fade 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes vx-apple-tab-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.vx-apple-tab-enter {
+  animation: vx-apple-tab-in 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Apple-style modal & app-shell depth transitions */
+.vx-shell-depth {
+  will-change: transform, opacity, filter;
+  transition:
+    transform 480ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 440ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 480ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vx-immersive-backdrop {
+  will-change: opacity, transform;
+  transition:
+    opacity 440ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vx-immersive-sheet {
+  will-change: transform, opacity;
+  transition:
+    transform 480ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vx-immersive-pill {
+  will-change: transform, opacity;
+  transition:
+    transform 460ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vx-immersive-art {
+  will-change: transform, opacity;
+  transition:
+    transform 540ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 440ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-ambient-glow,
+  .vx-mesh-bg,
+  .vx-page-enter,
+  .vx-apple-tab-enter,
+  .vx-interlude-enter,
+  .animate-spin,
+  .animate-pulse,
+  .animate-bounce {
+    animation: none !important;
+  }
+  * {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+:root[data-reduce-motion="true"] .animate-ambient-glow,
+:root[data-reduce-motion="true"] .vx-mesh-bg,
+:root[data-reduce-motion="true"] .vx-page-enter,
+:root[data-reduce-motion="true"] .vx-apple-tab-enter,
+:root[data-reduce-motion="true"] .vx-interlude-enter,
+:root[data-reduce-motion="true"] .animate-spin,
+:root[data-reduce-motion="true"] .animate-pulse,
+:root[data-reduce-motion="true"] .animate-bounce {
+  animation: none !important;
+}
+
+:root[data-reduce-motion="true"] * {
+  scroll-behavior: auto !important;
+  transition-duration: 0.01ms !important;
+}

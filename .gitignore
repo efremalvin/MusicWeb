@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+*.tsbuildinfo
+src-tauri/target/
+
+# Relay runtime data
+voxtrona-relay/data/
+
+# Capacitor Android build artifacts
+voxtrona-mobile/android/.gradle/
+voxtrona-mobile/android/build/
+voxtrona-mobile/android/app/build/
+voxtrona-mobile/android/local.properties
+voxtrona-mobile/android/captures/
+voxtrona-mobile/android/app/src/main/assets/public/
+
+# Large local audio samples & env
+sample-lossless/*.flac
+sample-lossless/*.wav
+.env
+.env.*
+.DS_Store
+Thumbs.db
