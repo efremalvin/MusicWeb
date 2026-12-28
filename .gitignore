@@ -7,19 +7,20 @@ dist/
 src-tauri/target/
 
 # Relay runtime data
-voxtrona-relay/data/
+harmonic-relay/data/
 
 # Capacitor Android build artifacts
-voxtrona-mobile/android/.gradle/
-voxtrona-mobile/android/build/
-voxtrona-mobile/android/app/build/
-voxtrona-mobile/android/local.properties
-voxtrona-mobile/android/captures/
-voxtrona-mobile/android/app/src/main/assets/public/
+harmonic-mobile/android/.gradle/
+harmonic-mobile/android/build/
+harmonic-mobile/android/app/build/
+harmonic-mobile/android/local.properties
+harmonic-mobile/android/captures/
+harmonic-mobile/android/app/src/main/assets/public/
 
-# Large local audio samples & env
-sample-lossless/*.flac
-sample-lossless/*.wav
+# Large local audio samples, media references & env
+reference/
+result/
+sample-lossless/
 .env
 .env.*
 .DS_Store

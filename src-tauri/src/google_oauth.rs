@@ -1,26 +1,43 @@
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use chrono::Utc;
+use rand::RngCore;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
 use crate::library::db::LibraryDb;
 use crate::library::models::Track;
+use crate::secrets::{
+    self, KEY_GOOGLE_ACCESS_TOKEN, KEY_GOOGLE_CLIENT_SECRET, KEY_GOOGLE_REFRESH_TOKEN,
+};
 
 const OAUTH_STORAGE_KEY: &str = "google_oauth_state_v1";
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct GoogleOAuthStored {
+    #[serde(default)]
     pub client_id: String,
+    #[serde(default, skip_serializing)]
     pub client_secret: String,
+    #[serde(default, skip_serializing)]
     pub access_token: String,
+    #[serde(default, skip_serializing)]
     pub refresh_token: String,
+    #[serde(default)]
     pub expires_at: i64,
+    #[serde(default)]
     pub email: String,
+    #[serde(default)]
     pub name: String,
+    #[serde(default)]
     pub picture: String,
+    #[serde(default)]
     pub last_sync_at: i64,
+    #[serde(default)]
     pub synced_playlists: usize,
+    #[serde(default)]
     pub synced_likes: usize,
 }
 
@@ -28,6 +45,7 @@ pub struct GoogleOAuthStored {
 pub struct GoogleOAuthStatus {
     pub connected: bool,
     pub client_id: String,
+    pub has_client_secret: bool,
     pub email: String,
     pub name: String,
     pub picture: String,
@@ -44,12 +62,28 @@ pub struct GoogleSyncSummary {
 }
 
 pub fn load_stored(db: &LibraryDb) -> GoogleOAuthStored {
-    db.get_setting(OAUTH_STORAGE_KEY)
+    let mut s = db
+        .get_setting(OAUTH_STORAGE_KEY)
         .and_then(|j| serde_json::from_str::<GoogleOAuthStored>(&j).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    if let Some(cs) = secrets::get(KEY_GOOGLE_CLIENT_SECRET) {
+        s.client_secret = cs;
+    }
+    if let Some(at) = secrets::get(KEY_GOOGLE_ACCESS_TOKEN) {
+        s.access_token = at;
+    }
+    if let Some(rt) = secrets::get(KEY_GOOGLE_REFRESH_TOKEN) {
+        s.refresh_token = rt;
+    }
+    s
 }
 
 pub fn save_stored(db: &LibraryDb, data: &GoogleOAuthStored) -> Result<(), String> {
+    if !data.client_secret.is_empty() {
+        secrets::set(KEY_GOOGLE_CLIENT_SECRET, &data.client_secret)?;
+    }
+    secrets::set(KEY_GOOGLE_ACCESS_TOKEN, &data.access_token)?;
+    secrets::set(KEY_GOOGLE_REFRESH_TOKEN, &data.refresh_token)?;
     let json = serde_json::to_string(data).map_err(|e| format!("Serialize error: {e}"))?;
     db.set_setting(OAUTH_STORAGE_KEY, &json)
 }
@@ -59,6 +93,7 @@ pub fn get_status(db: &LibraryDb) -> GoogleOAuthStatus {
     GoogleOAuthStatus {
         connected: !s.access_token.is_empty() || !s.refresh_token.is_empty(),
         client_id: s.client_id,
+        has_client_secret: !s.client_secret.is_empty(),
         email: s.email,
         name: s.name,
         picture: s.picture,
@@ -76,7 +111,24 @@ pub fn disconnect(db: &LibraryDb) -> Result<(), String> {
     s.email.clear();
     s.name.clear();
     s.picture.clear();
+    let _ = secrets::delete(KEY_GOOGLE_ACCESS_TOKEN);
+    let _ = secrets::delete(KEY_GOOGLE_REFRESH_TOKEN);
     save_stored(db, &s)
+}
+
+pub fn clear_client_secret(db: &LibraryDb) -> Result<GoogleOAuthStatus, String> {
+    secrets::delete(KEY_GOOGLE_CLIENT_SECRET)?;
+    Ok(get_status(db))
+}
+
+fn generate_pkce_pair() -> (String, String) {
+    let mut bytes = [0u8; 32];
+    rand::thread_rng().fill_bytes(&mut bytes);
+    let verifier = URL_SAFE_NO_PAD.encode(bytes);
+    let mut hasher = Sha256::new();
+    hasher.update(verifier.as_bytes());
+    let challenge = URL_SAFE_NO_PAD.encode(hasher.finalize());
+    (verifier, challenge)
 }
 
 fn open_in_browser(url: &str) -> Result<(), String> {
@@ -107,10 +159,17 @@ pub async fn connect_google_oauth(
     client_secret: &str,
 ) -> Result<GoogleOAuthStatus, String> {
     let cid = client_id.trim().to_string();
-    let csec = client_secret.trim().to_string();
+    let incoming_secret = client_secret.trim().to_string();
+    let csec = if !incoming_secret.is_empty() {
+        incoming_secret
+    } else {
+        secrets::get(KEY_GOOGLE_CLIENT_SECRET).unwrap_or_default()
+    };
     if cid.is_empty() {
         return Err("Google OAuth Client ID is required.".to_string());
     }
+
+    let (code_verifier, code_challenge) = generate_pkce_pair();
 
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
@@ -123,10 +182,11 @@ pub async fn connect_google_oauth(
 
     let scope = "https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email";
     let auth_url = format!(
-        "https://accounts.google.com/o/oauth2/v2/auth?client_id={}&redirect_uri={}&response_type=code&scope={}&access_type=offline&prompt=consent",
+        "https://accounts.google.com/o/oauth2/v2/auth?client_id={}&redirect_uri={}&response_type=code&scope={}&access_type=offline&prompt=consent&code_challenge={}&code_challenge_method=S256",
         urlencoding::encode(&cid),
         urlencoding::encode(&redirect_uri),
         urlencoding::encode(scope),
+        urlencoding::encode(&code_challenge),
     );
 
     open_in_browser(&auth_url)?;
@@ -162,9 +222,9 @@ pub async fn connect_google_oauth(
         }
 
         let html = if auth_code.is_some() {
-            "<html><body style='font-family:sans-serif;background:#0b0e18;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh'><div><h2>Voxtrona Connected!</h2><p>You can close this tab and return to Voxtrona Music Desktop.</p></div></body></html>"
+            "<html><body style='font-family:sans-serif;background:#0b0e18;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh'><div><h2>Harmonic Connected!</h2><p>You can close this tab and return to Harmonic Music Desktop.</p></div></body></html>"
         } else {
-            "<html><body style='font-family:sans-serif;background:#0b0e18;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh'><div><h2>Google Sign-In Cancelled</h2><p>You can close this tab and try again in Voxtrona.</p></div></body></html>"
+            "<html><body style='font-family:sans-serif;background:#0b0e18;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh'><div><h2>Google Sign-In Cancelled</h2><p>You can close this tab and try again in Harmonic.</p></div></body></html>"
         };
         let resp = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
@@ -193,6 +253,7 @@ pub async fn connect_google_oauth(
         ("client_id", cid.as_str()),
         ("redirect_uri", redirect_uri.as_str()),
         ("grant_type", "authorization_code"),
+        ("code_verifier", code_verifier.as_str()),
     ];
     if !csec.is_empty() {
         form.push(("client_secret", csec.as_str()));

@@ -4,6 +4,8 @@ pub mod google_oauth;
 pub mod library;
 pub mod lyrics;
 pub mod os;
+pub mod migrate;
+pub mod secrets;
 pub mod ytmusic;
 
 use std::sync::Arc;
@@ -21,12 +23,39 @@ use crate::ytmusic::models::LosslessBridgeConfig;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    migrate::run_legacy_migration();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_shell::init())
         .setup(|app| {
-            let db = Arc::new(LibraryDb::open_default().expect("Failed to open Voxtrona SQLite DB"));
+            let db = Arc::new(LibraryDb::open_default().expect("Failed to open Harmonic SQLite DB"));
+
+            // One-time migration: move any legacy plaintext secrets from SQLite into OS keyring
+            secrets::migrate_plaintext_secrets(&db);
+
+            // Register artwork directory, watched music folders, track covers, and custom wallpapers in assetProtocol scope
+            let asset_scope = app.asset_protocol_scope();
+            let _ = asset_scope.allow_directory(&db.artwork_dir, true);
+            if let Ok(folders) = db.list_watched_folders() {
+                for folder in folders {
+                    let _ = asset_scope.allow_directory(std::path::Path::new(&folder), true);
+                }
+            }
+            if let Ok(tracks) = db.list_tracks() {
+                for t in tracks {
+                    if let Some(ref art) = t.artwork_path {
+                        let p = std::path::Path::new(art);
+                        if p.is_file() {
+                            let _ = asset_scope.allow_file(p);
+                        }
+                    }
+                }
+            }
+            if let Some(themes_json) = db.get_setting("custom_themes_json") {
+                commands::allow_theme_wallpapers_in_scope(app.handle(), &themes_json);
+            }
+
             let engine = AudioEngineHandle::spawn(app.handle().clone());
 
             // Restore persisted DSP config if present
@@ -37,10 +66,14 @@ pub fn run() {
             }
 
             let smtc = Mutex::new(SmtcManager::new(app.handle().clone()));
-            let bridge_cfg = db
+            let mut bridge_cfg = db
                 .get_setting("lossless_bridge_config")
                 .and_then(|j| serde_json::from_str::<LosslessBridgeConfig>(&j).ok())
                 .unwrap_or_default();
+            if let Some(pw) = secrets::get(secrets::KEY_LOSSLESS_BRIDGE_PASSWORD) {
+                bridge_cfg.password = pw;
+            }
+            bridge_cfg.has_password = !bridge_cfg.password.is_empty();
 
             app.manage(AppState {
                 engine,
@@ -50,20 +83,20 @@ pub fn run() {
             });
 
             // Build Windows System Tray menu
-            let show_item = MenuItem::with_id(app, "show", "Show Voxtrona Music", true, None::<&str>)?;
+            let show_item = MenuItem::with_id(app, "show", "Show Harmonic Music", true, None::<&str>)?;
             let toggle_item = MenuItem::with_id(app, "toggle", "Play / Pause", true, None::<&str>)?;
             let next_item = MenuItem::with_id(app, "next", "Next Track", true, None::<&str>)?;
             let prev_item = MenuItem::with_id(app, "prev", "Previous Track", true, None::<&str>)?;
-            let quit_item = MenuItem::with_id(app, "quit", "Quit Voxtrona", true, None::<&str>)?;
+            let quit_item = MenuItem::with_id(app, "quit", "Quit Harmonic", true, None::<&str>)?;
 
             let tray_menu = Menu::with_items(
                 app,
                 &[&show_item, &toggle_item, &next_item, &prev_item, &quit_item],
             )?;
 
-            let mut tray_builder = TrayIconBuilder::with_id("voxtrona-tray")
+            let mut tray_builder = TrayIconBuilder::with_id("harmonic-tray")
                 .menu(&tray_menu)
-                .tooltip("Voxtrona Music — Audiophile Desktop Studio");
+                .tooltip("Harmonic Music — Audiophile Desktop Studio");
 
             if let Some(icon) = app.default_window_icon() {
                 tray_builder = tray_builder.icon(icon.clone());
@@ -79,13 +112,13 @@ pub fn run() {
                         }
                     }
                     "toggle" => {
-                        let _ = app.emit("voxtrona:media-key", "toggle");
+                        let _ = app.emit("harmonic:media-key", "toggle");
                     }
                     "next" => {
-                        let _ = app.emit("voxtrona:media-key", "next");
+                        let _ = app.emit("harmonic:media-key", "next");
                     }
                     "prev" => {
-                        let _ = app.emit("voxtrona:media-key", "previous");
+                        let _ = app.emit("harmonic:media-key", "previous");
                     }
                     "quit" => {
                         if let Some(state) = app.try_state::<AppState>() {
@@ -126,10 +159,12 @@ pub fn run() {
             commands::yt_playlist_tracks,
             commands::check_yt_quality,
             commands::invalidate_yt_cache,
+            commands::yt_cold_start_probe,
             commands::play_yt_track,
             commands::download_yt_flac,
             commands::get_lossless_bridge_config,
             commands::set_lossless_bridge_config,
+            commands::clear_lossless_bridge_password,
             commands::get_streaming_tools_status,
             commands::bootstrap_ytdlp,
             commands::preload_next_track,
@@ -186,6 +221,7 @@ pub fn run() {
             commands::google_oauth_connect,
             commands::google_oauth_sync,
             commands::google_oauth_disconnect,
+            commands::google_oauth_clear_secret,
             commands::ytm_auth_get_status,
             commands::ytm_auth_open_login,
             commands::ytm_auth_complete_login,
@@ -194,5 +230,5 @@ pub fn run() {
             commands::ytm_auth_import_from_browser,
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Voxtrona Music Desktop");
+        .expect("error while running Harmonic Music Desktop");
 }

@@ -79,7 +79,10 @@ pub struct LosslessBridgeConfig {
     pub provider_type: String, // "subsonic" | "custom_json"
     pub base_url: String,
     pub username: String,
+    #[serde(default)]
     pub password: String,
+    #[serde(default)]
+    pub has_password: bool,
     pub custom_endpoint_template: String,
     pub stream_quality: LosslessStreamQuality,
     pub download_dir: String,
@@ -87,17 +90,28 @@ pub struct LosslessBridgeConfig {
     pub cookies_browser: String, // "" | "edge" | "chrome" | "firefox" | "brave"
 }
 
+impl LosslessBridgeConfig {
+    /// Strips any plaintext password before serializing to SQLite or returning to the frontend UI.
+    pub fn sanitized(&self) -> Self {
+        let mut out = self.clone();
+        out.has_password = !self.password.is_empty() || self.has_password;
+        out.password.clear();
+        out
+    }
+}
+
 impl Default for LosslessBridgeConfig {
     fn default() -> Self {
         let dl = dirs::audio_dir()
             .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join("Music"))
-            .join("Voxtrona FLAC");
+            .join("Harmonic FLAC");
         Self {
             enabled: false,
             provider_type: "subsonic".to_string(),
             base_url: String::new(),
             username: String::new(),
             password: String::new(),
+            has_password: false,
             custom_endpoint_template: String::new(),
             stream_quality: LosslessStreamQuality::Flac24_96,
             download_dir: dl.to_string_lossy().to_string(),

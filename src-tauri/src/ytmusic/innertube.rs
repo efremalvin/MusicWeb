@@ -596,17 +596,26 @@ pub async fn fetch_yt_related(
     Ok(found.into_iter().take(20).collect())
 }
 
-/// Fetches Global Trending, Local (Indonesia) Trending, and Genre Discovery shelves for Explore.
+/// Fetches Viral YouTube Shorts, Global Trending, and Local Trending shelves for Home & Explore.
 pub async fn fetch_yt_explore_charts(
     auth_headers: Option<(String, String)>,
 ) -> Result<Vec<YtSection>, String> {
-    let (global_res, local_res, home_res) = tokio::join!(
+    let (shorts_res, global_res, local_res, home_res) = tokio::join!(
+        search_yt_music("Viral YouTube Shorts songs hits 2026", "songs"),
         search_yt_music("Global Top 50 hits 2026", "songs"),
-        search_yt_music("Top 50 Indonesia hits populer", "songs"),
+        search_yt_music("Top 50 Indonesia trending hits populer", "songs"),
         fetch_yt_home(auth_headers),
     );
 
     let mut sections = Vec::new();
+    if let Ok(items) = shorts_res {
+        if !items.is_empty() {
+            sections.push(YtSection {
+                title: "Viral di YouTube Shorts".to_string(),
+                items: items.into_iter().take(10).collect(),
+            });
+        }
+    }
     if let Ok(items) = global_res {
         if !items.is_empty() {
             sections.push(YtSection {
@@ -618,13 +627,13 @@ pub async fn fetch_yt_explore_charts(
     if let Ok(items) = local_res {
         if !items.is_empty() {
             sections.push(YtSection {
-                title: "Trending Indonesia".to_string(),
+                title: "Trending Sekarang".to_string(),
                 items: items.into_iter().take(10).collect(),
             });
         }
     }
     if let Ok(home_secs) = home_res {
-        for sec in home_secs.into_iter().take(3) {
+        for sec in home_secs.into_iter().take(2) {
             if !sec.items.is_empty() {
                 sections.push(sec);
             }

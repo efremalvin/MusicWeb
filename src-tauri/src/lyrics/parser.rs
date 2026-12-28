@@ -105,8 +105,9 @@ pub fn parse_lrc(raw: &str) -> Vec<LyricLine> {
     merged
 }
 
-/// Parses Apple Music / TTML XML (`<p begin="..." end="..." ttm:agent="v2">`) with optional
-/// word-level `<span begin="..." end="...">word</span>` and `ttm:role="x-bg"` / `x-translation`.
+/// Parses Apple Music / Spicy Lyrics TTML XML (`<p begin="..." end="..." ttm:agent="v2">`)
+/// with syllable/word-level `<span begin="..." end="...">`, nested `<span ttm:role="x-bg">`,
+/// and `ttm:role="x-translation"` / `"x-roman"`.
 pub fn parse_ttml(raw: &str) -> Vec<LyricLine> {
     let mut lines = Vec::new();
     let mut cursor = raw;
@@ -144,22 +145,23 @@ pub fn parse_ttml(raw: &str) -> Vec<LyricLine> {
         let role = extract_xml_attr(attrs, "ttm:role").unwrap_or_default();
         let is_bg_p = role.eq_ignore_ascii_case("x-bg");
 
-        let (text, words, translation) = parse_ttml_inner(inner);
+        let (text, words, translation, bg_lines) =
+            parse_ttml_inner(inner, start_secs, end_secs, voice.as_deref());
         let clean = decode_xml_entities(&text).trim().to_string();
-        if clean.is_empty() && words.is_empty() {
-            continue;
+        if !clean.is_empty() || !words.is_empty() {
+            let is_bg = is_bg_p || is_background_line(&clean);
+            lines.push(LyricLine {
+                time_secs: start_secs,
+                end_secs,
+                text: clean,
+                words,
+                voice: voice.clone(),
+                is_bg,
+                translation,
+            });
         }
 
-        let is_bg = is_bg_p || is_background_line(&clean);
-        lines.push(LyricLine {
-            time_secs: start_secs,
-            end_secs,
-            text: clean,
-            words,
-            voice,
-            is_bg,
-            translation,
-        });
+        lines.extend(bg_lines);
     }
 
     lines.sort_by(|a, b| {
@@ -170,35 +172,112 @@ pub fn parse_ttml(raw: &str) -> Vec<LyricLine> {
     lines
 }
 
-fn parse_ttml_inner(inner: &str) -> (String, Vec<LyricWord>, Option<String>) {
+/// Finds the matching `</span>` for an already-opened `<span ...>`, respecting nested `<span>` tags.
+fn find_matching_span_close(s: &str) -> Option<usize> {
+    let mut depth = 1usize;
+    let mut i = 0usize;
+    let bytes = s.as_bytes();
+    while i < bytes.len() {
+        if s[i..].starts_with("<span") {
+            let after = s.as_bytes().get(i + 5).copied();
+            if matches!(after, Some(b' ') | Some(b'>') | Some(b'\t') | Some(b'\n') | Some(b'\r')) {
+                depth += 1;
+                i += 5;
+                continue;
+            }
+        } else if s[i..].starts_with("</span>") {
+            depth -= 1;
+            if depth == 0 {
+                return Some(i);
+            }
+            i += 7;
+            continue;
+        }
+        i += 1;
+    }
+    None
+}
+
+fn parse_ttml_inner(
+    inner: &str,
+    parent_start: f64,
+    parent_end: f64,
+    parent_voice: Option<&str>,
+) -> (String, Vec<LyricWord>, Option<String>, Vec<LyricLine>) {
     if !inner.contains("<span") {
-        return (strip_xml_tags(inner), Vec::new(), None);
+        return (strip_xml_tags(inner), Vec::new(), None, Vec::new());
     }
 
-    let mut words = Vec::new();
+    let mut words: Vec<LyricWord> = Vec::new();
     let mut full_text = String::new();
     let mut translation: Option<String> = None;
+    let mut bg_lines: Vec<LyricLine> = Vec::new();
     let mut cursor = inner;
 
     while let Some(span_start) = cursor.find("<span") {
         let before = &cursor[..span_start];
         if !before.is_empty() {
-            full_text.push_str(&strip_xml_tags(before));
+            let before_txt = decode_xml_entities(&strip_xml_tags(before));
+            // Preserve inter-word spaces from XML text nodes onto the previous syllable/word
+            // WITHOUT injecting artificial spaces between adjacent syllables!
+            if before_txt.chars().any(|c| c.is_whitespace()) {
+                if let Some(last_w) = words.last_mut() {
+                    if !last_w.text.ends_with(' ') {
+                        last_w.text.push(' ');
+                    }
+                }
+                if !full_text.is_empty() && !full_text.ends_with(' ') {
+                    full_text.push(' ');
+                }
+            }
+            let trimmed_before = before_txt.trim();
+            if !trimmed_before.is_empty() {
+                full_text.push_str(trimmed_before);
+            }
         }
+
         cursor = &cursor[span_start + 5..];
         let Some(tag_end) = cursor.find('>') else {
             break;
         };
         let attrs = &cursor[..tag_end];
         cursor = &cursor[tag_end + 1..];
-        let Some(close_span) = cursor.find("</span>") else {
+        let Some(close_span) = find_matching_span_close(cursor) else {
             break;
         };
         let span_inner = &cursor[..close_span];
         cursor = &cursor[close_span + 7..];
 
-        let span_text = decode_xml_entities(&strip_xml_tags(span_inner));
         let role = extract_xml_attr(attrs, "ttm:role").unwrap_or_default();
+
+        // Spicy Lyrics / Apple Music nested background vocals `<span ttm:role="x-bg">...</span>`
+        if role.eq_ignore_ascii_case("x-bg") {
+            let bg_start = extract_xml_attr(attrs, "begin")
+                .and_then(|s| parse_timestamp(&s))
+                .unwrap_or(parent_start);
+            let bg_end = extract_xml_attr(attrs, "end")
+                .and_then(|s| parse_timestamp(&s))
+                .unwrap_or(parent_end);
+            let (bg_txt, bg_words, bg_tr, _) =
+                parse_ttml_inner(span_inner, bg_start, bg_end, parent_voice);
+            let clean_bg = decode_xml_entities(&bg_txt).trim().to_string();
+            if !clean_bg.is_empty() || !bg_words.is_empty() {
+                let first_t = bg_words.first().map(|w| w.time_secs).unwrap_or(bg_start);
+                let last_t = bg_words.last().map(|w| w.end_secs).unwrap_or(bg_end);
+                bg_lines.push(LyricLine {
+                    time_secs: first_t,
+                    end_secs: last_t.max(first_t),
+                    text: clean_bg,
+                    words: bg_words,
+                    voice: parent_voice.map(|s| s.to_string()),
+                    is_bg: true,
+                    translation: bg_tr,
+                });
+            }
+            continue;
+        }
+
+        let span_text = decode_xml_entities(&strip_xml_tags(span_inner));
         if role.eq_ignore_ascii_case("x-translation") || role.eq_ignore_ascii_case("x-roman") {
             let tr = span_text.trim().to_string();
             if !tr.is_empty() {
@@ -213,14 +292,11 @@ fn parse_ttml_inner(inner: &str) -> (String, Vec<LyricWord>, Option<String>) {
                     .and_then(|s| parse_timestamp(&s))
                     .unwrap_or(b_sec);
                 if !span_text.is_empty() {
-                    if !full_text.is_empty() && !full_text.ends_with(' ') && !span_text.starts_with(' ') {
-                        full_text.push(' ');
-                    }
                     full_text.push_str(&span_text);
                     words.push(LyricWord {
                         time_secs: b_sec,
                         end_secs: e_sec,
-                        text: format!("{} ", span_text.trim()),
+                        text: span_text,
                         estimated: false,
                     });
                 }
@@ -234,10 +310,13 @@ fn parse_ttml_inner(inner: &str) -> (String, Vec<LyricWord>, Option<String>) {
     }
 
     if !cursor.is_empty() {
-        full_text.push_str(&strip_xml_tags(cursor));
+        let tail = decode_xml_entities(&strip_xml_tags(cursor));
+        if !tail.trim().is_empty() {
+            full_text.push_str(&tail);
+        }
     }
 
-    (full_text, words, translation)
+    (full_text, words, translation, bg_lines)
 }
 
 fn extract_xml_attr(attrs: &str, name: &str) -> Option<String> {

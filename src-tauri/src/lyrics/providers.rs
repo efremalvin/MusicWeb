@@ -134,7 +134,7 @@ pub async fn fetch_lrclib(
 ) -> Vec<RawLyricsCandidate> {
     let mut out = Vec::new();
     let Ok(client) = reqwest::Client::builder()
-        .user_agent("VoxtronaDesktop/1.0 (https://voxtrona.local)")
+        .user_agent("HarmonicDesktop/1.0 (https://harmonic.local)")
         .timeout(std::time::Duration::from_secs(7))
         .build()
     else {
@@ -416,24 +416,45 @@ pub async fn fetch_lyricsplus_syllable(
     let q_artist = if clean_a.is_empty() { artist } else { &clean_a };
 
     let client = reqwest::Client::builder()
-        .user_agent("VoxtronaDesktop/1.0")
-        .timeout(std::time::Duration::from_secs(6))
+        .user_agent("HarmonicDesktop/1.0")
+        .timeout(std::time::Duration::from_secs(5))
         .build()
         .ok()?;
 
-    let url = format!(
-        "https://lyricsplus.prjktla.workers.dev/v2/lyrics/get?title={}&artist={}&album={}&duration={}",
+    let mirrors = [
+        "https://lyricsplus.binimum.org",
+        "https://lyricsplus.atomix.one",
+        "https://lyricsplus.prjktla.workers.dev",
+        "https://lyricsplus-seven.vercel.app",
+    ];
+
+    let query = format!(
+        "title={}&artist={}&album={}&duration={}&source=apple,lyricsplus,musixmatch",
         urlencoding::encode(q_title),
         urlencoding::encode(q_artist),
         urlencoding::encode(album),
         duration_secs.round() as i64
     );
 
-    let resp = client.get(&url).send().await.ok()?;
-    if !resp.status().is_success() {
-        return None;
+    let mut body_opt: Option<Value> = None;
+    for base in mirrors {
+        let url = format!("{base}/v2/lyrics/get?{query}");
+        if let Ok(resp) = client.get(&url).send().await {
+            if resp.status().is_success() {
+                if let Ok(v) = resp.json::<Value>().await {
+                    if v.get("lyrics")
+                        .and_then(|x| x.as_array())
+                        .map(|a| !a.is_empty())
+                        .unwrap_or(false)
+                    {
+                        body_opt = Some(v);
+                        break;
+                    }
+                }
+            }
+        }
     }
-    let body: Value = resp.json().await.ok()?;
+    let body = body_opt?;
     let raw_type = body
         .get("type")
         .and_then(|v| v.as_str())
@@ -530,4 +551,70 @@ pub async fn fetch_lyricsplus_syllable(
         plain_text: plain_parts.join("\n"),
         offset_ms,
     })
+}
+
+/// Fetches Apple Music-grade Syllable/Word TTML lyrics from Better Lyrics (`lyrics-api.boidu.dev/getLyrics`).
+/// Ideal for YouTube Music tracks where rich TTML syllable timing + nested `x-bg` vocals are available.
+pub async fn fetch_better_lyrics_ttml(
+    artist: &str,
+    title: &str,
+    album: &str,
+    duration_secs: f64,
+) -> Option<RawLyricsCandidate> {
+    let clean_t = clean_lyrics_title(title);
+    let clean_a = clean_lyrics_artist(artist);
+    let q_title = if clean_t.is_empty() { title } else { &clean_t };
+    let q_artist = if clean_a.is_empty() { artist } else { &clean_a };
+    if q_title.trim().is_empty() {
+        return None;
+    }
+
+    let client = reqwest::Client::builder()
+        .user_agent("HarmonicDesktop/1.0")
+        .timeout(std::time::Duration::from_secs(5))
+        .build()
+        .ok()?;
+
+    let mut params = format!(
+        "s={}&a={}",
+        urlencoding::encode(q_title),
+        urlencoding::encode(q_artist)
+    );
+    if !album.trim().is_empty() {
+        params.push_str(&format!("&al={}", urlencoding::encode(album.trim())));
+    }
+    if duration_secs > 5.0 {
+        params.push_str(&format!("&d={}", duration_secs.round() as i64));
+    }
+
+    let mirrors = [
+        "https://lyrics-api.boidu.dev",
+        "https://lyrics-api.binimum.org",
+    ];
+
+    for base in mirrors {
+        let url = format!("{base}/getLyrics?{params}");
+        if let Ok(resp) = client.get(&url).send().await {
+            if resp.status().is_success() {
+                if let Ok(body) = resp.json::<Value>().await {
+                    if let Some(ttml) = body
+                        .get("ttml")
+                        .or_else(|| body.pointer("/data/lyrics"))
+                        .or_else(|| body.get("lyrics"))
+                        .and_then(|v| v.as_str())
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                    {
+                        return Some(RawLyricsCandidate {
+                            id: "better-lyrics-ttml".into(),
+                            source: "Better Lyrics TTML".into(),
+                            raw_text: ttml,
+                            priority: 105,
+                        });
+                    }
+                }
+            }
+        }
+    }
+    None
 }

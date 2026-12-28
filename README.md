@@ -1,6 +1,6 @@
-# Voxtrona Music — Desktop Audiophile Studio (v2: YouTube Music + Lossless FLAC Edition)
+# Harmonic Music — Desktop Audiophile Studio (v2: YouTube Music + Lossless FLAC Edition)
 
-A native Windows desktop audiophile music player & YouTube Music streaming studio inspired by **Voxtrona Music (Android)**, built with **Tauri v2**, a **64-bit floating-point Rust native lossless audio & DSP engine**, **YouTube Music InnerTube API**, **FFmpeg `libsoxr` 33-bit FLAC/PCM streaming pipeline**, and a redesigned **3-column React + TypeScript + Tailwind CSS** UI.
+A native Windows desktop audiophile music player & YouTube Music streaming studio inspired by **Harmonic Music (Android)**, built with **Tauri v2**, a **64-bit floating-point Rust native lossless audio & DSP engine**, **YouTube Music InnerTube API**, **FFmpeg `libsoxr` 33-bit FLAC/PCM streaming pipeline**, and a redesigned **3-column React + TypeScript + Tailwind CSS** UI.
 
 ## Key Features
 
@@ -9,8 +9,8 @@ A native Windows desktop audiophile music player & YouTube Music streaming studi
 - **3-Tier Smart Lossless Resolver:**
   - **Tier 1 — Local Lossless Vault Match:** Automatically plays local `FLAC / WAV / ALAC` matches (including previously cached offline FLAC tracks) bit-for-bit with zero latency.
   - **Tier 2 — Optional Lossless FLAC Bridge (BYOS):** Connect your **Navidrome / Subsonic** server or a **Custom JSON Lossless Bridge** to automatically upgrade YouTube Music tracks to native 16-bit/24-bit FLAC streams.
-  - **Tier 3 — Live YouTube Music SoXR 24-bit/96kHz FLAC/PCM Pipeline:** Streams highest-bitrate YT Music audio (`yt-dlp` bestaudio `Opus 251 / AAC 141`) through **FFmpeg `libsoxr` 33-bit linear-phase mastering** (`24-bit/96kHz` or `24-bit/48kHz`) straight into Voxtrona's 64-bit IEEE float DSP chain with instant seeking.
-- **One-Click Offline 24-Bit FLAC Download:** Master & save any YouTube Music track to `%USERPROFILE%\Music\Voxtrona FLAC\` as a properly tagged 24-bit `.flac` with embedded square cover art, automatically indexed into your Offline FLAC Vault.
+  - **Tier 3 — Live YouTube Music SoXR 24-bit/96kHz FLAC/PCM Pipeline:** Streams highest-bitrate YT Music audio (`yt-dlp` bestaudio `Opus 251 / AAC 141`) through **FFmpeg `libsoxr` 33-bit linear-phase mastering** (`24-bit/96kHz` or `24-bit/48kHz`) straight into Harmonic's 64-bit IEEE float DSP chain with instant seeking.
+- **One-Click Offline 24-Bit FLAC Download:** Master & save any YouTube Music track to `%USERPROFILE%\Music\Harmonic FLAC\` as a properly tagged 24-bit `.flac` with embedded square cover art, automatically indexed into your Offline FLAC Vault.
 
 ### Native Audiophile DSP, Output & Experience
 - **Bit-Perfect Direct Bypass & Windows WASAPI Exclusive Mode** (with automatic Shared fallback).
@@ -23,7 +23,7 @@ A native Windows desktop audiophile music player & YouTube Music streaming studi
 
 ```powershell
 # Launch compiled native Windows executable directly:
-"f:\AI Project\Voxtrona\src-tauri\target\release\voxtrona-desktop.exe"
+"f:\AI Project\Harmonic\src-tauri\target\release\harmonic-desktop.exe"
 
 # Run in development mode:
 npm run tauri dev

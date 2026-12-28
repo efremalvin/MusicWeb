@@ -1,9 +1,9 @@
 import React, { useEffect } from "react";
 import { Sparkles, Clock, Disc3, Award, BarChart3, Headphones, Download } from "lucide-react";
-import { useVoxtronaStore } from "../store/useVoxtronaStore";
+import { useHarmonicStore } from "../store/useHarmonicStore";
 
 export const WrappedPage: React.FC = () => {
-  const { wrappedPeriod, wrappedStats, loadWrapped, showToast } = useVoxtronaStore();
+  const { wrappedPeriod, wrappedStats, loadWrapped, showToast } = useHarmonicStore();
 
   useEffect(() => {
     loadWrapped(wrappedPeriod);
@@ -38,7 +38,7 @@ export const WrappedPage: React.FC = () => {
     ctx.fillStyle = "#38bdf8";
     ctx.font = "700 18px 'JetBrains Mono', monospace";
     ctx.fillText(
-      `VOXTRONA WRAPPED • ${wrappedPeriod.toUpperCase()} • ${stats?.archetype_badge ?? "AUDIOPHILE"}`,
+      `HARMONIC WRAPPED • ${wrappedPeriod.toUpperCase()} • ${stats?.archetype_badge ?? "AUDIOPHILE"}`,
       64,
       82
     );
@@ -113,13 +113,13 @@ export const WrappedPage: React.FC = () => {
 
     ctx.fillStyle = "rgba(255,255,255,0.4)";
     ctx.font = "500 14px 'JetBrains Mono', monospace";
-    ctx.fillText("Voxtrona Music Desktop • 64-Bit Audiophile Engine", 64, 594);
+    ctx.fillText("Harmonic Music Desktop • 64-Bit Audiophile Engine", 64, 594);
 
     const a = document.createElement("a");
     a.href = canvas.toDataURL("image/png");
-    a.download = `voxtrona-wrapped-${wrappedPeriod}.png`;
+    a.download = `harmonic-wrapped-${wrappedPeriod}.png`;
     a.click();
-    showToast("Exported Voxtrona Wrapped Card (PNG)");
+    showToast("Exported Harmonic Wrapped Card (PNG)");
   };
 
   return (
@@ -128,7 +128,7 @@ export const WrappedPage: React.FC = () => {
         <div>
           <h1 className="font-display font-bold text-2xl text-primary flex items-center gap-2.5">
             <Sparkles className="w-6 h-6 text-warn" />
-            Voxtrona Wrapped & Listening Profile
+            Harmonic Wrapped & Listening Profile
           </h1>
           <p className="text-xs text-muted mt-0.5">
             Your private local listening intelligence, audio quality breakdown & listener archetype
@@ -177,7 +177,7 @@ export const WrappedPage: React.FC = () => {
         />
         <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
           <div className="lg:col-span-7 space-y-3">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-mono-tech font-bold vx-badge-warn">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono-tech font-bold vx-badge-warn">
               <Award className="w-3.5 h-3.5" />
               LISTENER ARCHETYPE • {stats?.archetype_badge ?? "AUDIOPHILE"}
             </span>
@@ -192,27 +192,27 @@ export const WrappedPage: React.FC = () => {
 
           <div className="lg:col-span-5 grid grid-cols-2 gap-3">
             <div className="rounded-2xl p-4 vx-input">
-              <div className="text-[10px] font-mono-tech text-muted uppercase">Minutes Listened</div>
+              <div className="text-xs font-mono-tech text-muted uppercase">Minutes Listened</div>
               <div className="text-2xl font-display font-bold text-primary mt-1">{totalMins}</div>
-              <div className="text-[11px] text-subtle">{stats?.total_plays ?? 0} sessions</div>
+              <div className="text-xs text-subtle">{stats?.total_plays ?? 0} sessions</div>
             </div>
             <div className="rounded-2xl p-4 vx-input">
-              <div className="text-[10px] font-mono-tech text-muted uppercase">Lossless Ratio</div>
+              <div className="text-xs font-mono-tech text-muted uppercase">Lossless Ratio</div>
               <div className="text-2xl font-display font-bold text-info mt-1">
                 {(stats?.lossless_pct ?? 0).toFixed(0)}%
               </div>
-              <div className="text-[11px] text-warn">
+              <div className="text-xs text-warn">
                 {(stats?.hires_pct ?? 0).toFixed(0)}% Hi-Res 24-bit+
               </div>
             </div>
             <div className="rounded-2xl p-4 vx-input">
-              <div className="text-[10px] font-mono-tech text-muted uppercase">Unique Artists</div>
+              <div className="text-xs font-mono-tech text-muted uppercase">Unique Artists</div>
               <div className="text-2xl font-display font-bold text-primary mt-1">
                 {stats?.unique_artists ?? 0}
               </div>
             </div>
             <div className="rounded-2xl p-4 vx-input">
-              <div className="text-[10px] font-mono-tech text-muted uppercase">Peak Hour</div>
+              <div className="text-xs font-mono-tech text-muted uppercase">Peak Hour</div>
               <div className="text-2xl font-display font-bold text-accent-2 mt-1">
                 {stats ? `${stats.peak_hour.toString().padStart(2, "0")}:00` : "21:00"}
               </div>
@@ -313,7 +313,7 @@ export const WrappedPage: React.FC = () => {
                     }}
                   />
                   {h % 4 === 0 && (
-                    <span className="text-[9px] font-mono-tech text-subtle">{h}h</span>
+                    <span className="text-xs font-mono-tech text-subtle">{h}h</span>
                   )}
                 </div>
               );
@@ -332,7 +332,7 @@ export const WrappedPage: React.FC = () => {
                   <span className="font-mono-tech font-semibold text-primary flex items-center gap-2">
                     {f.codec}
                     {f.is_lossless && (
-                      <span className="text-[9px] px-1.5 py-0.5 rounded vx-badge-info">
+                      <span className="text-xs px-1.5 py-0.5 rounded vx-badge-info">
                         LOSSLESS
                       </span>
                     )}

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Heart, Play, Shuffle, Search } from "lucide-react";
-import { useVoxtronaStore } from "../store/useVoxtronaStore";
+import { useHarmonicStore } from "../store/useHarmonicStore";
 import { ArtworkImage } from "../components/ArtworkImage";
 import { artworkToUrl, formatTime } from "../lib/api";
 
@@ -12,7 +12,7 @@ export const FavoritesPage: React.FC = () => {
     toggleFavorite,
     toggleYtFavorite,
     openContextMenu,
-  } = useVoxtronaStore();
+  } = useHarmonicStore();
 
   const [query, setQuery] = useState("");
 
@@ -122,7 +122,7 @@ export const FavoritesPage: React.FC = () => {
                 }}
                 className="group flex items-center gap-3 p-2 rounded-xl hover:bg-surface-3 transition cursor-pointer"
               >
-                <span className="w-6 text-center text-[11px] font-mono-tech text-subtle">
+                <span className="w-6 text-center text-xs font-mono-tech text-subtle">
                   {idx + 1}
                 </span>
                 <div className="w-10 h-10 rounded-lg overflow-hidden bg-surface-3 shrink-0">

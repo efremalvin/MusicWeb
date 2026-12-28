@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Radio, Play, Waves, Link2, Star, Trash2, Save } from "lucide-react";
-import { useVoxtronaStore } from "../store/useVoxtronaStore";
+import { useHarmonicStore } from "../store/useHarmonicStore";
 
 export const RadioPage: React.FC = () => {
   const {
@@ -13,7 +13,7 @@ export const RadioPage: React.FC = () => {
     addCustomRadioStation,
     deleteCustomRadioStation,
     toggleFavoriteRadio,
-  } = useVoxtronaStore();
+  } = useHarmonicStore();
 
   const [customUrl, setCustomUrl] = useState("");
   const [customName, setCustomName] = useState("");
@@ -47,13 +47,10 @@ export const RadioPage: React.FC = () => {
 
   return (
     <div className="p-6 max-w-7xl mx-auto space-y-6">
-      <div>
-        <h1 className="font-display font-bold text-2xl text-primary flex items-center gap-2.5">
-          <Radio className="w-6 h-6 text-info" /> Hi-Res & Lossless FLAC Radio
+      <div className="flex items-center justify-between">
+        <h1 className="font-display font-bold text-xl text-primary flex items-center gap-2">
+          <Radio className="w-5 h-5 text-primary" /> FLAC Radio
         </h1>
-        <p className="text-xs text-muted mt-1">
-          Curated native lossless FLAC broadcasts + your own saved custom radio stations routed through Voxtrona's 64-bit DSP.
-        </p>
       </div>
 
       {/* Radio Stations Grid */}
@@ -71,12 +68,12 @@ export const RadioPage: React.FC = () => {
             >
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-[10px] font-mono-tech font-bold px-2.5 py-0.5 rounded-full vx-badge-info">
+                  <span className="text-xs font-mono-tech font-bold px-2.5 py-0.5 rounded-full vx-badge-info">
                     {st.quality_badge}
                   </span>
                   <div className="flex items-center gap-1">
                     {isCurrent && (
-                      <span className="text-[10px] font-mono-tech text-success flex items-center gap-1 animate-pulse mr-1">
+                      <span className="text-xs font-mono-tech text-success flex items-center gap-1 animate-pulse mr-1">
                         <Waves className="w-3.5 h-3.5" /> ON AIR
                       </span>
                     )}

@@ -1,9 +1,9 @@
-name: Build Voxtrona Mobile Android APK
+name: Build Harmonic Mobile Android APK
 
 on:
   push:
     paths:
-      - "voxtrona-mobile/**"
+      - "harmonic-mobile/**"
       - ".github/workflows/build-mobile-apk.yml"
   workflow_dispatch:
 
@@ -26,23 +26,23 @@ jobs:
           java-version: "21"
 
       - name: Install dependencies & build web bundle
-        working-directory: voxtrona-mobile
+        working-directory: harmonic-mobile
         run: |
           npm install
           npm run build
 
       - name: Sync Capacitor Android project
-        working-directory: voxtrona-mobile
+        working-directory: harmonic-mobile
         run: |
           if [ ! -d "android" ]; then npx cap add android; fi
           npx cap sync android
 
       - name: Build Debug APK
-        working-directory: voxtrona-mobile/android
+        working-directory: harmonic-mobile/android
         run: ./gradlew assembleDebug
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: voxtrona-mobile-debug-apk
-          path: voxtrona-mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          name: harmonic-mobile-debug-apk
+          path: harmonic-mobile/android/app/build/outputs/apk/debug/app-debug.apk

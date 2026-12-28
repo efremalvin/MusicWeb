@@ -11,7 +11,7 @@ const CREATE_NO_WINDOW: u32 = 0x08000000;
 /// Real-Time Streaming FFmpeg Lossless PCM Pipeline.
 /// Pulls live YouTube Music, Lossless FLAC Bridge, or Hi-Res FLAC Radio HTTP streams,
 /// applies 33-bit SoXR linear-phase resampling to `target_sr`, and streams stereo 64-bit IEEE float
-/// PCM frames straight into Voxtrona's 64-bit Rust DSP chain with instant `-ss` seek support.
+/// PCM frames straight into Harmonic's 64-bit Rust DSP chain with instant `-ss` seek support.
 pub struct FfmpegStreamDecoder {
     url: String,
     pub sample_rate: u32,
@@ -54,6 +54,8 @@ impl FfmpegStreamDecoder {
         cmd.args(["-loglevel", "error", "-nostdin"]);
         if self.url.starts_with("http") {
             cmd.args([
+                "-rw_timeout",
+                "10000000",
                 "-user_agent",
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36",
             ]);
@@ -63,8 +65,10 @@ impl FfmpegStreamDecoder {
                     "1",
                     "-reconnect_streamed",
                     "1",
+                    "-reconnect_on_network_error",
+                    "1",
                     "-reconnect_delay_max",
-                    "5",
+                    "3",
                 ]);
             }
         }

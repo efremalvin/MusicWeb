@@ -1,7 +1,7 @@
 import React from "react";
 import { Palette, Check, Sliders, Sparkles, Paintbrush, Trash2 } from "lucide-react";
 import { COLLAB_THEMES } from "../styles/themes";
-import { useVoxtronaStore } from "../store/useVoxtronaStore";
+import { useHarmonicStore } from "../store/useHarmonicStore";
 
 export const CollabHubPage: React.FC = () => {
   const {
@@ -11,7 +11,7 @@ export const CollabHubPage: React.FC = () => {
     duplicateThemeToStudio,
     deleteCustomTheme,
     setActiveTab,
-  } = useVoxtronaStore();
+  } = useHarmonicStore();
 
   const allThemes = [...customThemes, ...COLLAB_THEMES];
 
@@ -21,7 +21,7 @@ export const CollabHubPage: React.FC = () => {
         <div>
           <h1 className="font-display font-bold text-2xl text-primary flex items-center gap-2.5">
             <Palette className="w-6 h-6 text-accent-2" />
-            Voxtrona Collab Hub
+            Harmonic Collab Hub
           </h1>
           <p className="text-xs text-muted mt-1">
             One-tap visual + signature DSP overhauls, or customize any palette in Theme Studio.
@@ -77,7 +77,7 @@ export const CollabHubPage: React.FC = () => {
                 />
                 <div className="relative z-10 flex items-center justify-between gap-2">
                   <span
-                    className={`text-[10px] font-mono-tech uppercase tracking-wider px-2.5 py-0.5 rounded-full truncate ${
+                    className={`text-xs font-mono-tech uppercase tracking-wider px-2.5 py-0.5 rounded-full truncate ${
                       isLightCard
                         ? "bg-white/80 text-slate-800 border border-slate-900/10"
                         : "bg-black/50 text-white/90 border border-white/15"
@@ -86,7 +86,7 @@ export const CollabHubPage: React.FC = () => {
                     {theme.curator}
                   </span>
                   {isCurrent && (
-                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500 text-black shrink-0">
+                    <span className="inline-flex items-center gap-1 text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-500 text-black shrink-0">
                       <Check className="w-3 h-3" /> ACTIVE
                     </span>
                   )}
@@ -116,7 +116,7 @@ export const CollabHubPage: React.FC = () => {
                       className="w-5 h-5 rounded-full border border-black/20"
                       style={{ background: theme.accent2 }}
                     />
-                    <span className={`text-[10px] font-mono-tech uppercase ${cardSubtle}`}>
+                    <span className={`text-xs font-mono-tech uppercase ${cardSubtle}`}>
                       {theme.colorScheme} • {theme.visualizer}
                     </span>
                   </div>
@@ -124,7 +124,7 @@ export const CollabHubPage: React.FC = () => {
                   {/* Bundled Signature Sound */}
                   <div className={`rounded-2xl p-3 border ${cardInnerBg}`}>
                     <div
-                      className={`text-[10px] font-mono-tech uppercase flex items-center gap-1 ${cardSubtle}`}
+                      className={`text-xs font-mono-tech uppercase flex items-center gap-1 ${cardSubtle}`}
                     >
                       <Sliders className="w-3 h-3" style={{ color: theme.accent2 }} />
                       Signature Sound Preset
@@ -132,7 +132,7 @@ export const CollabHubPage: React.FC = () => {
                     <div className={`text-xs font-semibold mt-0.5 ${cardText}`}>
                       {theme.soundSignatureName}
                     </div>
-                    <div className={`text-[11px] mt-0.5 ${cardSubtle}`}>
+                    <div className={`text-xs mt-0.5 ${cardSubtle}`}>
                       {theme.soundSignatureSummary}
                     </div>
                   </div>

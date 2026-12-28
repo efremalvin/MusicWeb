@@ -1,8 +1,8 @@
 {
-  "name": "voxtrona-desktop",
+  "name": "harmonic-desktop",
   "private": true,
   "version": "1.0.0",
-  "description": "Voxtrona Desktop — Audiophile Lossless Music Player & 64-bit DSP Studio",
+  "description": "Harmonic Desktop - Audiophile Lossless Music Player & 64-bit DSP Studio",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -12,6 +12,8 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@applemusic-like-lyrics/core": "^0.7.2",
+    "@applemusic-like-lyrics/react": "^0.7.2",
     "@fontsource-variable/inter": "^5.3.2",
     "@fontsource-variable/jetbrains-mono": "^5.3.1",
     "@fontsource-variable/space-grotesk": "^5.3.1",

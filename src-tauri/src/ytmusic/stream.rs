@@ -32,7 +32,7 @@ static STREAM_CACHE: std::sync::LazyLock<Mutex<HashMap<String, CachedExtraction>
 pub fn app_bin_dir() -> PathBuf {
     dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("VoxtronaDesktop")
+        .join("HarmonicDesktop")
         .join("bin")
 }
 
@@ -94,7 +94,7 @@ pub fn check_tool_status() -> ToolStatus {
     }
 }
 
-/// Downloads official yt-dlp binary into `%APPDATA%\VoxtronaDesktop\bin` if not present.
+/// Downloads official yt-dlp binary into `%APPDATA%\HarmonicDesktop\bin` if not present.
 pub async fn ensure_ytdlp() -> Result<PathBuf, String> {
     if let Some(p) = find_ytdlp() {
         return Ok(p);
@@ -108,7 +108,7 @@ pub async fn ensure_ytdlp() -> Result<PathBuf, String> {
         "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp"
     };
     let bytes = reqwest::Client::builder()
-        .user_agent("VoxtronaDesktop/2.0")
+        .user_agent("HarmonicDesktop/2.0")
         .build()
         .map_err(|e| format!("{e}"))?
         .get(url)
@@ -132,7 +132,7 @@ fn normalize_match(s: &str) -> String {
         .join(" ")
 }
 
-/// Tier 1: Check if an exact local Lossless FLAC/WAV/ALAC already exists in Voxtrona's library.
+/// Tier 1: Check if an exact local Lossless FLAC/WAV/ALAC already exists in Harmonic's library.
 fn find_local_lossless_match(db: &LibraryDb, title: &str, artist: &str) -> Option<Track> {
     let want_t = normalize_match(title);
     let want_a = normalize_match(artist);
@@ -165,7 +165,7 @@ async fn try_lossless_bridge(
         return None;
     }
     let client = reqwest::Client::builder()
-        .user_agent("VoxtronaDesktop/2.0")
+        .user_agent("HarmonicDesktop/2.0")
         .timeout(Duration::from_secs(7))
         .build()
         .ok()?;
@@ -174,7 +174,7 @@ async fn try_lossless_bridge(
         let base = cfg.base_url.trim().trim_end_matches('/');
         let query = format!("{artist} {title}");
         let search_url = format!(
-            "{base}/rest/search3.view?u={}&p={}&v=1.16.1&c=VoxtronaDesktop&f=json&songCount=5&query={}",
+            "{base}/rest/search3.view?u={}&p={}&v=1.16.1&c=HarmonicDesktop&f=json&songCount=5&query={}",
             urlencoding::encode(&cfg.username),
             urlencoding::encode(&cfg.password),
             urlencoding::encode(&query)
@@ -216,7 +216,7 @@ async fn try_lossless_bridge(
             .unwrap_or(0.0);
 
         let stream_url = format!(
-            "{base}/rest/stream.view?u={}&p={}&v=1.16.1&c=VoxtronaDesktop&id={}&format=raw",
+            "{base}/rest/stream.view?u={}&p={}&v=1.16.1&c=HarmonicDesktop&id={}&format=raw",
             urlencoding::encode(&cfg.username),
             urlencoding::encode(&cfg.password),
             urlencoding::encode(song_id)
@@ -550,6 +550,28 @@ pub async fn preview_yt_quality_tier(
     }
 }
 
+/// Lightweight metadata-only Cold-Start Probe for the upcoming queue track.
+/// Downloads ZERO audio bytes: checks Local Vault first, then `STREAM_CACHE`, and finally
+/// resolves only the audio URL metadata (~5-15 KB) to confirm playability and warm `STREAM_CACHE`.
+pub async fn cold_start_probe_yt_track(
+    db: &LibraryDb,
+    bridge_cfg: &LosslessBridgeConfig,
+    video_id: &str,
+    title: &str,
+    artist: &str,
+) -> Result<bool, String> {
+    if find_local_lossless_match(db, title, artist).is_some() {
+        return Ok(true);
+    }
+    let _ = extract_yt_audio_url(
+        video_id,
+        &bridge_cfg.cookies_browser,
+        bridge_cfg.stream_quality,
+    )
+    .await?;
+    Ok(true)
+}
+
 /// Full 3-Tier Smart Resolver for any YouTube Music track.
 pub async fn resolve_yt_track_stream(
     db: &LibraryDb,
@@ -639,7 +661,7 @@ fn sanitize_filename(s: &str) -> String {
 }
 
 /// Downloads any YouTube Music track into a studio-tagged 24-bit `.flac` file with embedded artwork
-/// and automatically indexes it into Voxtrona's local SQLite Lossless Library.
+/// and automatically indexes it into Harmonic's local SQLite Lossless Library.
 pub async fn download_yt_track_as_flac(
     db: &LibraryDb,
     bridge_cfg: &LosslessBridgeConfig,
@@ -731,7 +753,7 @@ pub async fn download_yt_track_as_flac(
             "-metadata",
             &format!("album={album_s}"),
             "-metadata",
-            "comment=Mastered to 24-bit FLAC by Voxtrona Desktop",
+            "comment=Mastered to 24-bit FLAC by Harmonic Desktop",
             out_flac_clone.to_str().unwrap_or("output.flac"),
         ]);
         #[cfg(target_os = "windows")]

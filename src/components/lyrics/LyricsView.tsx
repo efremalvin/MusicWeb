@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, Mic2 } from "lucide-react";
 import { LyricsResult } from "../../types";
+import { useHarmonicStore } from "../../store/useHarmonicStore";
 import { useLyricsClock } from "./useLyricsClock";
 import { LyricLineRow } from "./LyricLineRow";
 import { Interlude } from "./Interlude";
@@ -14,6 +15,7 @@ interface LyricsViewProps {
   offsetMs: number;
   active: boolean;
   mode: "immersive" | "rail";
+  compact?: boolean;
   fontSize?: "sm" | "md" | "lg" | "xl";
   reducedMotion?: boolean;
   onSeek: (targetTimeSecs: number) => void;
@@ -27,12 +29,15 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   offsetMs,
   active,
   mode,
+  compact = false,
   fontSize = "md",
   reducedMotion = false,
   onSeek,
 }) => {
+  const { appSettings } = useHarmonicStore();
+
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const activeRowRef = useRef<HTMLButtonElement | null>(null);
+  const scrollTargetRowRef = useRef<HTMLButtonElement | null>(null);
   const manualPauseTimerRef = useRef<number | null>(null);
   const springRafRef = useRef<number | null>(null);
   const springStateRef = useRef<{
@@ -44,6 +49,20 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
   const hasScrolledForIdRef = useRef<string | null>(null);
   const [userScrolling, setUserScrolling] = useState(false);
 
+  const globalOffsetMs = appSettings.lyricsGlobalOffsetMs ?? 0;
+  const totalOffsetMs = offsetMs + globalOffsetMs;
+  const maxFps = appSettings.lyricsLimitFps ? appSettings.lyricsMaxFps ?? 140 : null;
+  const smoothScroll = appSettings.lyricsSmoothScroll ?? true;
+  const earlyScroll = appSettings.lyricsEarlyScroll ?? true;
+  const earlyScrollSecs = earlyScroll ? (appSettings.lyricsEarlyScrollMs ?? 250) / 1000 : 0;
+  const seekCompSecs = appSettings.lyricsSeekCompensation ?? true ? 0.3 : 0;
+  const increasedSpacing = appSettings.lyricsIncreasedSpacing ?? false;
+  const sizePct = appSettings.lyricsSizePct ?? 100;
+  const visualStyle = appSettings.lyricsVisualStyle ?? "spring";
+  const fadePast = appSettings.lyricsFadePast ?? false;
+  const bgPopOut = appSettings.lyricsBgPopOut ?? true;
+  const useSystemFont = appSettings.lyricsUseSystemFont ?? false;
+
   const stopSpringScroll = () => {
     if (springRafRef.current !== null) {
       window.cancelAnimationFrame(springRafRef.current);
@@ -52,14 +71,17 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
     springStateRef.current.vel = 0;
   };
 
-  const clockSecs = useLyricsClock(positionSecs, isPlaying, offsetMs, active);
+  const clockSecs = useLyricsClock(positionSecs, isPlaying, totalOffsetMs, active, maxFps);
 
+  // Primary active line index (prefers non-bg lines for stable scroll anchor)
   const activeLineIdx = useMemo(() => {
     if (!lyrics || !lyrics.synced || lyrics.lines.length === 0) return -1;
     let idx = -1;
     for (let i = 0; i < lyrics.lines.length; i++) {
       if (clockSecs >= lyrics.lines[i].time_secs) {
-        idx = i;
+        if (!lyrics.lines[i].is_bg || idx === -1) {
+          idx = i;
+        }
       } else {
         break;
       }
@@ -67,14 +89,37 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
     return idx;
   }, [lyrics, clockSecs]);
 
-  // Detect instrumental interlude (> 3.0s gap) either before first line or after active line ends
+  // Early Scroll lookahead index: glides smoothly slightly before the next main line is sung
+  const scrollLineIdx = useMemo(() => {
+    if (!lyrics || !lyrics.synced || lyrics.lines.length === 0) return -1;
+    if (earlyScrollSecs <= 0) return activeLineIdx;
+    const lookahead = clockSecs + earlyScrollSecs;
+    let idx = -1;
+    for (let i = 0; i < lyrics.lines.length; i++) {
+      if (lookahead >= lyrics.lines[i].time_secs) {
+        if (!lyrics.lines[i].is_bg || idx === -1) {
+          idx = i;
+        }
+      } else {
+        break;
+      }
+    }
+    return idx;
+  }, [lyrics, clockSecs, earlyScrollSecs, activeLineIdx]);
+
+  // Detect instrumental interlude (> 3.0s gap) — only show if > 1.2s remains so clicking line 0
+  // with -0.3s seek compensation NEVER flashes the interlude dots or shifts layout!
   const interlude = useMemo(() => {
     if (!lyrics || !lyrics.synced || lyrics.lines.length === 0) return null;
     const first = lyrics.lines[0];
-    if (activeLineIdx === -1 && first.time_secs > 3.0 && clockSecs < first.time_secs) {
+    if (
+      activeLineIdx === -1 &&
+      first.time_secs > 3.5 &&
+      clockSecs < first.time_secs - 1.2
+    ) {
       return {
         afterIdx: -1,
-        progress: Math.max(0, Math.min(1, clockSecs / first.time_secs)),
+        progress: Math.max(0, Math.min(1, clockSecs / Math.max(0.1, first.time_secs - 1.2))),
       };
     }
     if (activeLineIdx >= 0 && activeLineIdx + 1 < lyrics.lines.length) {
@@ -82,29 +127,29 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
       const next = lyrics.lines[activeLineIdx + 1];
       const gapStart = cur.end_secs > cur.time_secs ? cur.end_secs : cur.time_secs + 4.0;
       const gapLen = next.time_secs - gapStart;
-      if (gapLen > 3.0 && clockSecs >= gapStart && clockSecs < next.time_secs) {
+      if (gapLen > 3.0 && clockSecs >= gapStart && clockSecs < next.time_secs - 0.5) {
         return {
           afterIdx: activeLineIdx,
-          progress: Math.max(0, Math.min(1, (clockSecs - gapStart) / gapLen)),
+          progress: Math.max(0, Math.min(1, (clockSecs - gapStart) / Math.max(0.1, gapLen - 0.5))),
         };
       }
     }
     return null;
   }, [lyrics, activeLineIdx, clockSecs]);
 
-  // Critically-damped Apple-style 60fps spring scroll physics
+  // Critically-damped Apple/Spicy-style spring scroll physics (accurate up to 480Hz monitors!)
   const scrollToActive = (instant = false) => {
     const container = containerRef.current;
-    const el = activeRowRef.current;
+    const el = scrollTargetRowRef.current;
     if (!container || !el) return;
-    const anchorRatio = mode === "immersive" ? 0.36 : 0.34;
+    const anchorRatio = mode === "immersive" ? 0.34 : 0.34;
     const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
     const targetTop = Math.max(
       0,
       Math.min(maxScroll, el.offsetTop - container.clientHeight * anchorRatio + el.clientHeight / 2)
     );
 
-    if (instant || reducedMotion) {
+    if (instant || reducedMotion || !smoothScroll) {
       stopSpringScroll();
       container.scrollTop = targetTop;
       springStateRef.current.pos = targetTop;
@@ -120,11 +165,11 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
     }
     st.target = targetTop;
 
-    if (springRafRef.current !== null) return; // Already running; seamlessly retargeted in-flight!
+    if (springRafRef.current !== null) return;
 
-    // Apple Music fluid spring parameters (smooth acceleration, silky critically-damped landing)
-    const stiffness = mode === "immersive" ? 78 : 96;
-    const damping = mode === "immersive" ? 17.5 : 19.5;
+    // Silky Apple Music / Reference 3 spring physics: softer stiffness & organic critically-damped glide
+    const stiffness = mode === "immersive" ? 58 : 76;
+    const damping = mode === "immersive" ? 14.8 : 17.2;
 
     const tick = (now: number) => {
       const c = containerRef.current;
@@ -132,7 +177,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
         springRafRef.current = null;
         return;
       }
-      const dt = Math.min(0.032, Math.max(0.004, (now - st.lastTs) / 1000));
+      const dt = Math.min(0.032, Math.max(0.001, (now - st.lastTs) / 1000));
       st.lastTs = now;
 
       const displacement = st.target - st.pos;
@@ -141,7 +186,7 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
       st.pos += st.vel * dt;
       c.scrollTop = st.pos;
 
-      if (Math.abs(displacement) < 0.45 && Math.abs(st.vel) < 2.5) {
+      if (Math.abs(displacement) < 0.4 && Math.abs(st.vel) < 2.2) {
         c.scrollTop = st.target;
         st.pos = st.target;
         st.vel = 0;
@@ -154,16 +199,14 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
     springRafRef.current = window.requestAnimationFrame(tick);
   };
 
-  // Auto-scroll ONLY the lyrics container when active line changes (unless user is manually scrolling)
   useEffect(() => {
-    if (!active || userScrolling || activeLineIdx < 0) return;
+    if (!active || userScrolling || scrollLineIdx < 0) return;
     const lyricsId = lyrics?.id ?? null;
     const isFirstForTrack = hasScrolledForIdRef.current !== lyricsId;
     hasScrolledForIdRef.current = lyricsId;
     scrollToActive(isFirstForTrack);
-  }, [activeLineIdx, active, userScrolling, lyrics?.id]);
+  }, [scrollLineIdx, active, userScrolling, lyrics?.id]);
 
-  // Reset manual scroll pause & spring state when track/source changes
   useEffect(() => {
     stopSpringScroll();
     setUserScrolling(false);
@@ -206,15 +249,12 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
         <div
           className={
             mode === "immersive"
-              ? "text-sm font-medium text-white/80"
+              ? "text-sm font-medium text-white/75"
               : "text-xs font-medium text-muted"
           }
         >
-          No lyrics found for this track
+          No lyrics available
         </div>
-        <p className="text-xs max-w-xs opacity-75">
-          Try clicking Refetch, or import a local <code>.lrc</code> / <code>.ttml</code> file.
-        </p>
       </div>
     );
   }
@@ -225,10 +265,14 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
         ref={containerRef}
         onWheel={handleManualScrollIntent}
         onTouchStart={handleManualScrollIntent}
-        className={`relative flex-1 min-h-0 overflow-y-auto vx-scroll vx-lyrics-mask ${
+        className={`relative flex-1 min-h-0 overflow-y-auto vx-lyrics-mask ${
           mode === "immersive"
-            ? "py-[26vh] px-4 sm:px-6 space-y-6"
-            : "py-14 px-4 space-y-3.5"
+            ? increasedSpacing
+              ? "vx-no-scrollbar py-[28vh] px-5 sm:px-8 space-y-6"
+              : "vx-no-scrollbar py-[28vh] px-5 sm:px-8 space-y-3"
+            : compact
+            ? "vx-no-scrollbar py-3 px-3.5 space-y-1.5"
+            : "vx-scroll py-8 px-4 space-y-2"
         }`}
       >
         {interlude?.afterIdx === -1 && (
@@ -240,21 +284,36 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
         {lyrics.lines.map((line, i) => {
           const distance = activeLineIdx >= 0 ? i - activeLineIdx : i;
           const isBlankSpacer = !line.text.trim();
+          // True multi-active overlapping window (enables simultaneous main + bg + duet lines!)
+          const nextMainLine = lyrics.lines.slice(i + 1).find((l) => !l.is_bg && l.text.trim());
+          const fallbackEnd = nextMainLine ? nextMainLine.time_secs : line.time_secs + 4.5;
+          const lineEnd = line.end_secs > line.time_secs ? line.end_secs : fallbackEnd;
+          const isLineActive =
+            lyrics.synced &&
+            (i === activeLineIdx ||
+              (clockSecs >= line.time_secs - 0.04 && clockSecs <= lineEnd + 0.12));
+
           return (
             <React.Fragment key={`${i}-${line.time_secs}`}>
               {!isBlankSpacer && (
                 <LyricLineRow
                   line={line}
                   distance={distance}
+                  isLineActive={isLineActive}
                   isSynced={lyrics.synced}
                   clockSecs={clockSecs}
                   mode={mode}
                   fontSize={fontSize}
+                  sizePct={sizePct}
+                  visualStyle={visualStyle}
+                  fadePast={fadePast && mode === "immersive"}
+                  bgPopOut={bgPopOut}
+                  useSystemFont={useSystemFont}
                   reducedMotion={reducedMotion}
-                  rowRef={i === activeLineIdx ? activeRowRef : undefined}
+                  rowRef={i === scrollLineIdx ? scrollTargetRowRef : undefined}
                   onSeek={(lineTime) => {
                     setUserScrolling(false);
-                    onSeek(Math.max(0, lineTime - offsetMs / 1000));
+                    onSeek(Math.max(0, lineTime - totalOffsetMs / 1000 - seekCompSecs));
                   }}
                 />
               )}
@@ -271,10 +330,16 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
           );
         })}
 
-        {mode === "immersive" && lyrics.source && lyrics.source !== "None" && (
-          <div className="pt-8 pb-4 text-xs font-medium text-white/45 space-y-1 select-none">
+        {lyrics.source && lyrics.source !== "None" && (
+          <div
+            className={`select-none ${
+              mode === "immersive"
+                ? "pt-10 pb-4 text-xs font-medium text-white/38 space-y-0.5"
+                : "pt-3 pb-2 text-xs font-medium text-muted/70 space-y-0.5"
+            }`}
+          >
             <div>Source: {lyrics.source}</div>
-            <div>{lyrics.synced ? "Time-synced vocals • Voxtrona Lyrics Engine" : "Plain lyrics"}</div>
+            <div>{lyrics.sync_type ? `${lyrics.sync_type} sync` : "Plain lyrics"}</div>
           </div>
         )}
       </div>
@@ -291,13 +356,10 @@ export const LyricsView: React.FC<LyricsViewProps> = ({
             }
             scrollToActive(false);
           }}
-          className="absolute bottom-4 right-4 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold shadow-xl cursor-pointer text-white border border-white/20 backdrop-blur-md transition hover:scale-105"
-          style={{
-            background: "linear-gradient(135deg, var(--vx-accent), var(--vx-accent-2))",
-          }}
+          className="absolute bottom-4 right-4 z-20 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold shadow-xl cursor-pointer text-white bg-white/15 hover:bg-white/25 border border-white/20 backdrop-blur-xl vx-interactive"
         >
           <ArrowDown className="w-3.5 h-3.5" />
-          Back to active line
+          Back to active
         </button>
       )}
     </div>

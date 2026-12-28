@@ -5,14 +5,14 @@ import {
   Square,
   X,
   Search,
-  AudioWaveform,
   Sun,
   Moon,
   Monitor,
   Home,
   Play,
 } from "lucide-react";
-import { useVoxtronaStore } from "../store/useVoxtronaStore";
+import { useHarmonicStore } from "../store/useHarmonicStore";
+import { HarmonicLogoMark } from "./HarmonicLogoMark";
 import { ArtworkImage } from "./ArtworkImage";
 import { TrackListSkeleton } from "./Skeletons";
 import { api, isTauriEnv } from "../lib/api";
@@ -29,7 +29,7 @@ export const TitleBar: React.FC = () => {
     colorSchemeMode,
     cycleColorSchemeMode,
     appSettings,
-  } = useVoxtronaStore();
+  } = useHarmonicStore();
 
   const [instantOpen, setInstantOpen] = useState(false);
   const [instantLoading, setInstantLoading] = useState(false);
@@ -123,20 +123,13 @@ export const TitleBar: React.FC = () => {
     <header
       onMouseDown={handleDragMouseDown}
       onDoubleClick={handleTitleBarDoubleClick}
-      className="h-12 shrink-0 flex items-center justify-between px-3.5 border-b border-border-subtle vx-chrome z-40 select-none cursor-grab active:cursor-grabbing"
+      className="h-12 shrink-0 flex items-center justify-between px-3.5 bg-transparent z-40 select-none cursor-grab active:cursor-grabbing"
     >
       {/* Left: Minimal Brand Mark */}
       <div className="flex items-center gap-2 shrink-0">
-        <div
-          className="w-7 h-7 rounded-lg flex items-center justify-center shadow-md shrink-0"
-          style={{
-            background: "linear-gradient(135deg, var(--vx-accent), var(--vx-accent-2))",
-          }}
-        >
-          <AudioWaveform className="w-4 h-4 text-white" />
-        </div>
+        <HarmonicLogoMark className="w-7 h-7 rounded-lg shadow-md shrink-0" />
         <span className="font-display font-bold text-sm tracking-wide text-primary hidden sm:inline">
-          Voxtrona
+          Harmonic
         </span>
       </div>
 
@@ -156,8 +149,8 @@ export const TitleBar: React.FC = () => {
         </button>
 
         <form onSubmit={handleOmniboxSubmit} className="flex-1 min-w-0">
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <div className="group/search relative">
+            <Search className="w-3.5 h-3.5 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none transition-all duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-focus-within/search:scale-115 group-focus-within/search:-rotate-12 group-focus-within/search:text-primary" />
             <input
               type="text"
               aria-label="What do you want to play?"
@@ -170,8 +163,8 @@ export const TitleBar: React.FC = () => {
               onKeyDown={(e) => {
                 if (e.key === "Escape") setInstantOpen(false);
               }}
-              placeholder="What do you want to play?"
-              className="w-full h-8 pl-9 pr-8 rounded-full text-xs bg-surface-3 border border-border-subtle text-primary placeholder:text-subtle focus:outline-none focus:border-[var(--vx-accent-2)] transition"
+              placeholder="Search..."
+              className="w-full h-8 pl-9 pr-8 rounded-full text-xs bg-surface-3 border border-border-subtle text-primary placeholder:text-subtle focus:outline-none focus:bg-surface-2 focus:border-border-strong vx-interactive"
             />
             {ytQuery && (
               <button
@@ -206,7 +199,7 @@ export const TitleBar: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setInstantOpen(false);
-                      playYtTrack(track, instantResults, true);
+                      playYtTrack(track, [track], true);
                     }}
                     className="group w-full flex items-center gap-2.5 p-1.5 rounded-xl hover:bg-surface-3 text-left transition cursor-pointer"
                   >
@@ -225,7 +218,7 @@ export const TitleBar: React.FC = () => {
                       <div className="text-xs font-semibold text-primary truncate">
                         {track.title}
                       </div>
-                      <div className="text-[11px] text-muted truncate">{track.artist}</div>
+                      <div className="text-xs text-muted truncate">{track.artist}</div>
                     </div>
                   </button>
                 ))}

@@ -18,12 +18,12 @@ impl LibraryDb {
     pub fn open_default() -> Result<Self, String> {
         let base = dirs::data_dir()
             .unwrap_or_else(|| PathBuf::from("."))
-            .join("VoxtronaDesktop");
+            .join("HarmonicDesktop");
         std::fs::create_dir_all(&base).map_err(|e| format!("Failed creating data dir: {e}"))?;
         let artwork_dir = base.join("artwork");
         std::fs::create_dir_all(&artwork_dir)
             .map_err(|e| format!("Failed creating artwork dir: {e}"))?;
-        let db_path = base.join("voxtrona.db");
+        let db_path = base.join("harmonic.db");
         let conn = Connection::open(&db_path).map_err(|e| format!("SQLite open error: {e}"))?;
         let db = Self {
             conn: Mutex::new(conn),
@@ -38,7 +38,7 @@ impl LibraryDb {
         let conn = Connection::open_in_memory().map_err(|e| format!("{e}"))?;
         let db = Self {
             conn: Mutex::new(conn),
-            artwork_dir: std::env::temp_dir().join("voxtrona-test-art"),
+            artwork_dir: std::env::temp_dir().join("harmonic-test-art"),
         };
         db.init_schema()?;
         Ok(db)
@@ -978,9 +978,9 @@ mod tests {
             id: "t1".into(),
             path: "C:/Music/test.flac".into(),
             title: "Midnight Resonance".into(),
-            artist: "Voxtrona Collective".into(),
+            artist: "Harmonic Collective".into(),
             album: "24-Bit Sessions".into(),
-            album_artist: "Voxtrona Collective".into(),
+            album_artist: "Harmonic Collective".into(),
             genre: "Electronic".into(),
             year: Some(2026),
             track_number: Some(1),

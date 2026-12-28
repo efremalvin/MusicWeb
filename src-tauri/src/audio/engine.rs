@@ -77,11 +77,11 @@ impl AudioEngineHandle {
         let state_clone = state.clone();
 
         std::thread::Builder::new()
-            .name("voxtrona-audio-engine".to_string())
+            .name("harmonic-audio-engine".to_string())
             .spawn(move || {
                 run_engine_loop(rx, app, dsp_clone, state_clone);
             })
-            .expect("Failed to spawn Voxtrona audio engine thread");
+            .expect("Failed to spawn Harmonic audio engine thread");
 
         Self {
             tx,
@@ -362,9 +362,31 @@ fn run_engine_loop(
                     crossfading = false;
                     analyzer.clear();
                 }
-                AudioCommand::Seek(secs) => {
+                AudioCommand::Seek(mut secs) => {
+                    // Coalesce rapid consecutive Seek commands so dragging the scrubber only spawns ONE seek!
+                    while let Ok(next_cmd) = rx.try_recv() {
+                        match next_cmd {
+                            AudioCommand::Seek(newer) => secs = newer,
+                            other => {
+                                // Re-handle non-seek command immediately if needed (pause/volume/mute)
+                                match other {
+                                    AudioCommand::SetVolume(v) => volume = v.clamp(0.0, 1.0),
+                                    AudioCommand::SetMuted(m) => muted = m,
+                                    AudioCommand::Pause => is_playing = false,
+                                    AudioCommand::Resume => {
+                                        if deck_a.is_some() {
+                                            is_playing = true;
+                                        }
+                                    }
+                                    _ => break,
+                                }
+                            }
+                        }
+                    }
                     if let Some(ref mut a) = deck_a {
-                        let _ = a.deck.seek(secs);
+                        if let Err(e) = a.deck.seek(secs) {
+                            notice = Some(format!("Seek failed: {e}"));
+                        }
                         crossfading = false;
                     }
                 }
@@ -471,7 +493,7 @@ fn run_engine_loop(
                                             promoted.rg_album,
                                         ));
                                         deck_a = Some(promoted);
-                                        let _ = app.emit("voxtrona:track-promoted", next_id);
+                                        let _ = app.emit("harmonic:track-promoted", next_id);
                                     }
                                 }
                                 Some(blended)
@@ -486,7 +508,7 @@ fn run_engine_loop(
                                         promoted.rg_album,
                                     ));
                                     deck_a = Some(promoted);
-                                    let _ = app.emit("voxtrona:track-promoted", next_id);
+                                    let _ = app.emit("harmonic:track-promoted", next_id);
                                 }
                                 Some(ib)
                             }
@@ -527,12 +549,12 @@ fn run_engine_loop(
                                     promoted.rg_album,
                                 ));
                                 deck_a = Some(promoted);
-                                let _ = app.emit("voxtrona:track-promoted", next_id);
+                                let _ = app.emit("harmonic:track-promoted", next_id);
                             } else {
                                 let finished_id = deck_a.as_ref().map(|x| x.track_id.clone());
                                 is_playing = false;
                                 deck_a = None;
-                                let _ = app.emit("voxtrona:track-ended", finished_id);
+                                let _ = app.emit("harmonic:track-ended", finished_id);
                                 break;
                             }
                         }
@@ -551,7 +573,7 @@ fn run_engine_loop(
                 (vec![0.0; 64], 0.0, 0.0, 0.0, 0.0, false)
             };
             let _ = app.emit(
-                "voxtrona:telemetry",
+                "harmonic:telemetry",
                 TelemetryEvent {
                     spectrum,
                     peak_l,
@@ -596,7 +618,7 @@ fn run_engine_loop(
                 notice: notice.clone(),
             };
             *shared_state.write() = ev.clone();
-            let _ = app.emit("voxtrona:playback-state", ev);
+            let _ = app.emit("harmonic:playback-state", ev);
         }
 
         if !produced_any {

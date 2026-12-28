@@ -90,7 +90,7 @@ impl TrackDecoder {
         let is_url = path.starts_with("http://") || path.starts_with("https://");
         let (mss, hint, file_size) = if is_url {
             let resp = reqwest::blocking::Client::builder()
-                .user_agent("VoxtronaDesktop/1.0")
+                .user_agent("HarmonicDesktop/1.0")
                 .build()
                 .map_err(|e| format!("HTTP client error: {e}"))?
                 .get(path)

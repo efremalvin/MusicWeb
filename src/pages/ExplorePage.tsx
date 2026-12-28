@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { Play, RefreshCw, ListPlus, X } from "lucide-react";
-import { useVoxtronaStore } from "../store/useVoxtronaStore";
+import { useHarmonicStore } from "../store/useHarmonicStore";
 import { ArtworkImage } from "../components/ArtworkImage";
 import { CardGridSkeleton, TrackListSkeleton } from "../components/Skeletons";
 import { api, formatTime } from "../lib/api";
@@ -28,7 +28,7 @@ export const ExplorePage: React.FC = () => {
     playYtTrack,
     importYtPlaylistAsCustom,
     openContextMenu,
-  } = useVoxtronaStore();
+  } = useHarmonicStore();
 
   const [selectedGenre, setSelectedGenre] = useState("All");
   const [genreTracks, setGenreTracks] = useState<YtTrack[]>([]);
@@ -147,7 +147,7 @@ export const ExplorePage: React.FC = () => {
                   <div className="text-xs font-semibold text-primary truncate" title={item.title}>
                     {item.title}
                   </div>
-                  <div className="text-[11px] text-muted truncate">{item.artist}</div>
+                  <div className="text-xs text-muted truncate">{item.artist}</div>
                 </div>
               ))}
             </div>
@@ -155,42 +155,7 @@ export const ExplorePage: React.FC = () => {
         </section>
       )}
 
-      {/* Recommended YouTube Music Playlists */}
-      {recommendedPlaylists.length > 0 && (
-        <section className="space-y-3">
-          <h2 className="font-display font-bold text-base text-primary">
-            YouTube Music Playlists
-          </h2>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-3.5">
-            {recommendedPlaylists.slice(0, 8).map((pl) => (
-              <button
-                key={pl.browse_id}
-                onClick={() => handleOpenPlaylist(pl)}
-                className="group rounded-2xl p-3 vx-glass hover:bg-surface-3 text-left transition cursor-pointer"
-              >
-                <div className="relative aspect-square rounded-xl overflow-hidden bg-surface-3 mb-2">
-                  <ArtworkImage
-                    src={pl.thumbnail_url}
-                    alt={pl.title}
-                    iconClassName="w-8 h-8 text-white/60"
-                  />
-                  <div className="absolute inset-0 bg-black/35 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
-                    <div className="w-10 h-10 rounded-full bg-white text-black flex items-center justify-center shadow-lg">
-                      <Play className="w-4 h-4 fill-current ml-0.5" />
-                    </div>
-                  </div>
-                </div>
-                <div className="text-xs font-semibold text-primary truncate" title={pl.title}>
-                  {pl.title}
-                </div>
-                <div className="text-[11px] text-muted truncate">{pl.subtitle}</div>
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Global & Local Trending Sections */}
+      {/* Viral YT Shorts, Trending Global & Trending Sekarang FIRST */}
       {exploreLoading && exploreSections.length === 0 ? (
         <CardGridSkeleton count={8} />
       ) : (
@@ -201,7 +166,7 @@ export const ExplorePage: React.FC = () => {
               {sec.items.length > 0 && (
                 <button
                   onClick={() => playYtTrack(sec.items[0], sec.items, true)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-surface-3 vx-hover text-primary cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-surface-3 vx-hover text-primary cursor-pointer"
                 >
                   <Play className="w-3 h-3 fill-current" /> Play All
                 </button>
@@ -216,7 +181,7 @@ export const ExplorePage: React.FC = () => {
                     e.preventDefault();
                     openContextMenu(e.clientX, e.clientY, { kind: "yt", track: item });
                   }}
-                  className="group rounded-2xl p-3 vx-glass hover:bg-surface-3 transition cursor-pointer"
+                  className="group rounded-2xl p-3 vx-glass hover:bg-surface-3 vx-interactive cursor-pointer"
                 >
                   <div className="relative aspect-square rounded-xl overflow-hidden bg-surface-3 mb-2">
                     <ArtworkImage
@@ -234,12 +199,47 @@ export const ExplorePage: React.FC = () => {
                   <div className="text-xs font-semibold text-primary truncate" title={item.title}>
                     {item.title}
                   </div>
-                  <div className="text-[11px] text-muted truncate">{item.artist}</div>
+                  <div className="text-xs text-muted truncate">{item.artist}</div>
                 </div>
               ))}
             </div>
           </section>
         ))
+      )}
+
+      {/* Recommended YouTube Music Playlists AFTER Viral/Trending */}
+      {recommendedPlaylists.length > 0 && (
+        <section className="space-y-3">
+          <h2 className="font-display font-bold text-base text-primary">
+            YouTube Music Playlists
+          </h2>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(168px,1fr))] gap-3.5">
+            {recommendedPlaylists.slice(0, 8).map((pl) => (
+              <button
+                key={pl.browse_id}
+                onClick={() => handleOpenPlaylist(pl)}
+                className="group rounded-2xl p-3 vx-glass hover:bg-surface-3 text-left vx-interactive cursor-pointer"
+              >
+                <div className="relative aspect-square rounded-xl overflow-hidden bg-surface-3 mb-2">
+                  <ArtworkImage
+                    src={pl.thumbnail_url}
+                    alt={pl.title}
+                    iconClassName="w-8 h-8 text-white/60"
+                  />
+                  <div className="absolute inset-0 bg-black/35 opacity-0 group-hover:opacity-100 transition flex items-center justify-center">
+                    <div className="w-10 h-10 rounded-full bg-white text-black flex items-center justify-center shadow-lg">
+                      <Play className="w-4 h-4 fill-current ml-0.5" />
+                    </div>
+                  </div>
+                </div>
+                <div className="text-xs font-semibold text-primary truncate" title={pl.title}>
+                  {pl.title}
+                </div>
+                <div className="text-xs text-muted truncate">{pl.subtitle}</div>
+              </button>
+            ))}
+          </div>
+        </section>
       )}
 
       {/* Playlist Preview Modal */}
@@ -309,12 +309,12 @@ export const ExplorePage: React.FC = () => {
                     }}
                     className="flex items-center gap-2.5 p-2 rounded-xl hover:bg-surface-3 cursor-pointer"
                   >
-                    <span className="w-5 text-[11px] font-mono-tech text-subtle">{i + 1}</span>
+                    <span className="w-5 text-xs font-mono-tech text-subtle">{i + 1}</span>
                     <div className="min-w-0 flex-1">
                       <div className="text-xs font-medium text-primary truncate">{t.title}</div>
-                      <div className="text-[11px] text-muted truncate">{t.artist}</div>
+                      <div className="text-xs text-muted truncate">{t.artist}</div>
                     </div>
-                    <span className="text-[10px] font-mono-tech text-subtle">
+                    <span className="text-xs font-mono-tech text-subtle">
                       {t.duration_secs > 0 ? formatTime(t.duration_secs) : ""}
                     </span>
                   </div>

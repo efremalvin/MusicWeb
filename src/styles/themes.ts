@@ -103,10 +103,10 @@ export const BUILTIN_EQ_PRESETS: Record<string, { label: string; bands: number[]
 
 export const COLLAB_THEMES: CollabTheme[] = [
   {
-    id: "voxtrona-midnight",
-    name: "Voxtrona Midnight",
+    id: "harmonic-midnight",
+    name: "Harmonic Midnight",
     tagline: "Obsidian glass with electric violet & sky-cyan audiophile glow.",
-    curator: "Voxtrona Core Lab",
+    curator: "Harmonic Core Lab",
     colorScheme: "dark",
     bg: "#08080f",
     surface: "rgba(18, 18, 30, 0.76)",
@@ -117,7 +117,7 @@ export const COLLAB_THEMES: CollabTheme[] = [
     fontDisplay: '"Space Grotesk Variable", "Inter Variable", sans-serif',
     pattern: "glow",
     visualizer: "bars",
-    soundSignatureName: "Voxtrona Reference",
+    soundSignatureName: "Harmonic Reference",
     soundSignatureSummary: "Balanced Harman lift + subtle 15% Tube Warmth + Clean Boost",
     dspPatch: {
       bit_perfect: false,
@@ -133,7 +133,7 @@ export const COLLAB_THEMES: CollabTheme[] = [
     id: "studio-daylight",
     name: "Studio Daylight (Light)",
     tagline: "Crisp gallery-white acoustic canvas with royal violet & cerulean accents.",
-    curator: "Voxtrona Light Lab",
+    curator: "Harmonic Light Lab",
     colorScheme: "light",
     bg: "#f4f6fb",
     surface: "rgba(255, 255, 255, 0.84)",
@@ -159,7 +159,7 @@ export const COLLAB_THEMES: CollabTheme[] = [
     id: "cyberpunk-grid",
     name: "Cyberpunk Grid 2099",
     tagline: "Neon cyan & synthwave magenta grid built for punchy electronic energy.",
-    curator: "Neon Pulse x Voxtrona",
+    curator: "Neon Pulse x Harmonic",
     colorScheme: "dark",
     bg: "#05040d",
     surface: "rgba(14, 10, 28, 0.78)",

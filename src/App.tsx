@@ -1,7 +1,7 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { Upload } from "lucide-react";
-import { useVoxtronaStore } from "./store/useVoxtronaStore";
+import { useHarmonicStore } from "./store/useHarmonicStore";
 import { applyCollabThemeToDocument } from "./styles/themes";
 import { artworkToUrl, isTauriEnv } from "./lib/api";
 import { extractArtworkColors } from "./lib/colorExtract";
@@ -20,13 +20,25 @@ import { YtSearchPage } from "./pages/YtSearchPage";
 import { LibraryPage } from "./pages/LibraryPage";
 import { PlaylistsPage } from "./pages/PlaylistsPage";
 import { RadioPage } from "./pages/RadioPage";
-import { AudioTuningPage } from "./pages/AudioTuningPage";
-import { ThemesPage } from "./pages/ThemesPage";
-import { WrappedPage } from "./pages/WrappedPage";
 import { LosslessSourcesPage } from "./pages/LosslessSourcesPage";
-import { MobileSyncPage } from "./pages/MobileSyncPage";
-import { SettingsPage } from "./pages/SettingsPage";
+import { InlineLyricsPage } from "./pages/InlineLyricsPage";
 import { cloudSync } from "./lib/cloudSync";
+
+const AudioTuningPage = React.lazy(() =>
+  import("./pages/AudioTuningPage").then((m) => ({ default: m.AudioTuningPage }))
+);
+const ThemesPage = React.lazy(() =>
+  import("./pages/ThemesPage").then((m) => ({ default: m.ThemesPage }))
+);
+const WrappedPage = React.lazy(() =>
+  import("./pages/WrappedPage").then((m) => ({ default: m.WrappedPage }))
+);
+const MobileSyncPage = React.lazy(() =>
+  import("./pages/MobileSyncPage").then((m) => ({ default: m.MobileSyncPage }))
+);
+const SettingsPage = React.lazy(() =>
+  import("./pages/SettingsPage").then((m) => ({ default: m.SettingsPage }))
+);
 
 export const App: React.FC = () => {
   const {
@@ -48,7 +60,7 @@ export const App: React.FC = () => {
     prevTrack,
     toggleMute,
     importFiles,
-  } = useVoxtronaStore();
+  } = useHarmonicStore();
 
   const [dragHover, setDragHover] = useState(false);
   const mainScrollRef = useRef<HTMLElement | null>(null);
@@ -156,10 +168,6 @@ export const App: React.FC = () => {
         (target.tagName === "INPUT" ||
           target.tagName === "TEXTAREA" ||
           target.tagName === "SELECT");
-      if (e.key === "Escape" && immersiveOpen) {
-        setImmersiveOpen(false);
-        return;
-      }
       if (inInput) return;
 
       if (e.code === "Space") {
@@ -230,19 +238,41 @@ export const App: React.FC = () => {
       case "radio":
         return <RadioPage />;
       case "tuning":
-        return <AudioTuningPage />;
+        return (
+          <Suspense fallback={<div className="p-6 text-xs text-muted">Loading Audio Studio...</div>}>
+            <AudioTuningPage />
+          </Suspense>
+        );
       case "themes":
       case "collab":
       case "themestudio":
-        return <ThemesPage />;
+        return (
+          <Suspense fallback={<div className="p-6 text-xs text-muted">Loading Themes...</div>}>
+            <ThemesPage />
+          </Suspense>
+        );
       case "wrapped":
-        return <WrappedPage />;
+        return (
+          <Suspense fallback={<div className="p-6 text-xs text-muted">Loading Wrapped...</div>}>
+            <WrappedPage />
+          </Suspense>
+        );
       case "sources":
         return <LosslessSourcesPage />;
       case "sync":
-        return <MobileSyncPage />;
+        return (
+          <Suspense fallback={<div className="p-6 text-xs text-muted">Loading Mobile Sync...</div>}>
+            <MobileSyncPage />
+          </Suspense>
+        );
+      case "lyrics":
+        return <InlineLyricsPage />;
       case "settings":
-        return <SettingsPage />;
+        return (
+          <Suspense fallback={<div className="p-6 text-xs text-muted">Loading Settings...</div>}>
+            <SettingsPage />
+          </Suspense>
+        );
     }
   };
 
@@ -268,39 +298,44 @@ export const App: React.FC = () => {
           }}
         />
       )}
-      {/* Dynamic Collab Theme Ambient Backdrop */}
-      <div
-        className="pointer-events-none fixed -top-40 -left-40 w-[560px] h-[560px] rounded-full blur-[120px] opacity-25 animate-ambient-glow"
-        style={{ background: "var(--vx-accent)" }}
-      />
-      <div
-        className="pointer-events-none fixed -bottom-48 -right-40 w-[560px] h-[560px] rounded-full blur-[130px] opacity-20 animate-ambient-glow"
-        style={{ background: "var(--vx-accent-2)" }}
-      />
+      {/* Dynamic Collab Theme Ambient Backdrop (paused/hidden during fullscreen/inline lyrics to save iGPU) */}
+      {!immersiveOpen && activeTab !== "lyrics" && (
+        <>
+          <div
+            className="pointer-events-none fixed -top-40 -left-40 w-[480px] h-[480px] rounded-full blur-[90px] opacity-20"
+            style={{ background: "var(--vx-accent)" }}
+          />
+          <div
+            className="pointer-events-none fixed -bottom-48 -right-40 w-[480px] h-[480px] rounded-full blur-[96px] opacity-16"
+            style={{ background: "var(--vx-accent-2)" }}
+          />
+        </>
+      )}
 
       <div
         className="flex-1 min-h-0 flex flex-col overflow-hidden vx-shell-depth"
         style={
           immersiveOpen && !appSettings.reduceMotion
             ? {
-                transform: "scale(0.968) translate3d(0, -4px, 0)",
-                opacity: 0.65,
-                filter: "blur(3px)",
-                borderRadius: "18px",
+                transform: "scale(0.974) translate3d(0, -4px, 0)",
+                opacity: 0.68,
+                borderRadius: "16px",
               }
             : {
                 transform: "scale(1) translate3d(0, 0, 0)",
                 opacity: 1,
-                filter: "blur(0px)",
                 borderRadius: "0px",
               }
         }
       >
         <TitleBar />
 
-        <div className="flex-1 min-h-0 flex relative z-10">
+        <div className="flex-1 min-h-0 flex relative z-10 md:px-2 md:pb-2 md:gap-2">
           <Sidebar />
-          <main ref={mainScrollRef} className="flex-1 min-w-0 h-full overflow-y-auto vx-scroll">
+          <main
+            ref={mainScrollRef}
+            className="flex-1 min-w-0 h-full overflow-y-auto vx-scroll md:rounded-2xl vx-canvas-panel"
+          >
             <div key={activeTab} className="vx-page-enter h-full">
               {renderPage()}
             </div>

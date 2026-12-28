@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { liveTelemetry, useVoxtronaStore } from "../store/useVoxtronaStore";
+import { liveTelemetry, useHarmonicStore } from "../store/useHarmonicStore";
 import { VisualizerStyle } from "../types";
 
 interface Props {
@@ -14,9 +14,9 @@ export const AudioVisualizer: React.FC<Props> = ({
   className = "",
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const activeStyle = useVoxtronaStore((s) => styleOverride ?? s.visualizerStyle);
-  const activeTheme = useVoxtronaStore((s) => s.activeTheme);
-  const isPlaying = useVoxtronaStore((s) => s.playback.is_playing);
+  const activeStyle = useHarmonicStore((s) => styleOverride ?? s.visualizerStyle);
+  const activeTheme = useHarmonicStore((s) => s.activeTheme);
+  const isPlaying = useHarmonicStore((s) => s.playback.is_playing);
 
   useEffect(() => {
     const canvas = canvasRef.current;

@@ -10,7 +10,6 @@ import {
   Volume2,
   VolumeX,
   Heart,
-  SlidersHorizontal,
   Maximize2,
   ListOrdered,
   Mic2,
@@ -19,7 +18,7 @@ import {
   Gauge,
   Check,
 } from "lucide-react";
-import { useVoxtronaStore } from "../store/useVoxtronaStore";
+import { useHarmonicStore } from "../store/useHarmonicStore";
 import { ArtworkImage } from "./ArtworkImage";
 import { artworkToUrl, formatTime } from "../lib/api";
 import { AUDIO_QUALITY_TIERS, getQualityTierInfo } from "../lib/audioQuality";
@@ -33,7 +32,6 @@ export const PlayerBar: React.FC = () => {
     ytDownloadingIds,
     ytFavoriteIds,
     playback,
-    dsp,
     shuffle,
     repeatMode,
     togglePlayPause,
@@ -47,6 +45,7 @@ export const PlayerBar: React.FC = () => {
     toggleFavorite,
     toggleYtFavorite,
     downloadYtTrackFlac,
+    activeTab,
     setActiveTab,
     immersiveOpen,
     setImmersiveOpen,
@@ -55,7 +54,7 @@ export const PlayerBar: React.FC = () => {
     bridgeConfig,
     updateBridgeConfig,
     playYtTrack,
-  } = useVoxtronaStore();
+  } = useHarmonicStore();
 
   const [draggingPos, setDraggingPos] = useState<number | null>(null);
   const [qualityMenuOpen, setQualityMenuOpen] = useState(false);
@@ -63,7 +62,7 @@ export const PlayerBar: React.FC = () => {
 
   const artUrl =
     currentYtTrack?.thumbnail_url || artworkToUrl(currentTrack?.artwork_path) || null;
-  const displayPos = draggingPos ?? playback.position_secs;
+  const displayPos = ytResolvingId ? 0 : draggingPos ?? playback.position_secs;
   const duration =
     playback.duration_secs ||
     currentYtTrack?.duration_secs ||
@@ -72,9 +71,9 @@ export const PlayerBar: React.FC = () => {
   const progressPct = duration > 0 ? Math.min(100, (displayPos / duration) * 100) : 0;
 
   const title =
-    currentYtTrack?.title ?? currentTrack?.title ?? currentRadio?.name ?? "Ready";
+    currentYtTrack?.title ?? currentTrack?.title ?? currentRadio?.name ?? "Harmonic";
   const subtitle =
-    currentYtTrack?.artist ?? currentTrack?.artist ?? currentRadio?.genre ?? "Select a track";
+    currentYtTrack?.artist ?? currentTrack?.artist ?? currentRadio?.genre ?? "";
 
   const isResolving = !!ytResolvingId;
   const downloading = currentYtTrack ? !!ytDownloadingIds[currentYtTrack.video_id] : false;
@@ -85,14 +84,14 @@ export const PlayerBar: React.FC = () => {
     : false;
 
   return (
-    <footer className="h-[78px] shrink-0 px-4 flex items-center justify-between gap-4 border-t border-border-subtle vx-chrome z-30">
+    <footer className="h-[74px] mb-14 md:mb-0 shrink-0 px-3 sm:px-4 flex items-center justify-between gap-3 sm:gap-4 border-t border-border-subtle vx-chrome z-30">
       {/* Left: Artwork + Title + Artist + Compact Icons */}
-      <div className="flex items-center gap-3 w-[230px] lg:w-[290px] min-w-[180px] shrink-0">
+      <div className="flex items-center gap-2.5 sm:gap-3 w-[160px] sm:w-[230px] lg:w-[280px] shrink-0">
         <button
           onClick={() => setImmersiveOpen(true)}
           aria-label="Open Fullscreen Lyrics"
           title="Fullscreen Lyrics (L)"
-          className="relative w-12 h-12 rounded-lg overflow-hidden shrink-0 border border-border-strong group cursor-pointer shadow-md"
+          className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden shrink-0 border border-border-strong group cursor-pointer shadow-md vx-interactive"
         >
           <ArtworkImage
             src={artUrl}
@@ -216,7 +215,7 @@ export const PlayerBar: React.FC = () => {
         </div>
 
         <div className="w-full flex items-center gap-2">
-          <span className="text-[10px] font-mono-tech text-muted w-9 text-right">
+          <span className="text-xs font-mono-tech text-muted w-9 text-right">
             {currentRadio ? "LIVE" : formatTime(displayPos)}
           </span>
           <div className="relative flex-1 h-3.5 flex items-center group">
@@ -249,20 +248,29 @@ export const PlayerBar: React.FC = () => {
               />
             )}
           </div>
-          <span className="text-[10px] font-mono-tech text-muted w-9">
+          <span className="text-xs font-mono-tech text-muted w-9">
             {currentRadio ? "∞" : formatTime(duration)}
           </span>
         </div>
       </div>
 
-      {/* Right: Clean Icon-Only Controls + Volume */}
-      <div className="flex items-center justify-end gap-1 shrink-0">
+      {/* Right: Clean Icon-Only Controls (Consistent Active Accent Fill) + Volume */}
+      <div className="hidden sm:flex items-center justify-end gap-1 shrink-0">
         <div className="relative">
           <button
             onClick={() => setQualityMenuOpen((v) => !v)}
             aria-label={`Audio Quality: ${activeTier.label}`}
             title={`Quality: ${activeTier.label} (${activeTier.dataUsage})`}
-            className="p-2 rounded-lg text-muted hover:text-primary hover:bg-surface-3 transition cursor-pointer"
+            className={`p-2 rounded-lg vx-interactive cursor-pointer ${
+              qualityMenuOpen
+                ? "text-[var(--vx-accent)]"
+                : "text-muted hover:text-primary hover:bg-surface-3"
+            }`}
+            style={
+              qualityMenuOpen
+                ? { background: "color-mix(in srgb, var(--vx-accent) 18%, transparent)" }
+                : undefined
+            }
           >
             <Gauge className="w-4 h-4" />
           </button>
@@ -272,8 +280,8 @@ export const PlayerBar: React.FC = () => {
               <div className="fixed inset-0 z-40" onClick={() => setQualityMenuOpen(false)} />
               <div className="absolute right-0 bottom-11 z-50 w-72 rounded-2xl vx-glass-strong border border-border-strong shadow-2xl p-2 space-y-1">
                 <div className="px-2.5 py-1.5 border-b border-border-subtle flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-primary">Streaming Quality</span>
-                  <span className="text-[10px] font-mono-tech text-muted">
+                  <span className="text-xs font-bold text-primary">Streaming Quality</span>
+                  <span className="text-xs font-mono-tech text-muted">
                     {activeTier.dataUsage}
                   </span>
                 </div>
@@ -298,11 +306,11 @@ export const PlayerBar: React.FC = () => {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-semibold text-primary">{tier.label}</span>
-                          <span className="text-[10px] font-mono-tech text-muted">
+                          <span className="text-xs font-mono-tech text-muted">
                             {tier.dataUsage}
                           </span>
                         </div>
-                        <div className="text-[10px] text-muted leading-snug mt-0.5">
+                        <div className="text-xs text-muted leading-snug mt-0.5">
                           {tier.bitrateLabel}
                         </div>
                       </div>
@@ -315,7 +323,7 @@ export const PlayerBar: React.FC = () => {
                       setQualityMenuOpen(false);
                       playYtTrack(currentYtTrack, undefined, false);
                     }}
-                    className="w-full mt-1 py-1.5 rounded-xl text-[11px] font-semibold bg-surface-3 hover:bg-surface-hover text-primary border border-border-subtle cursor-pointer"
+                    className="w-full mt-1 py-1.5 rounded-xl text-xs font-semibold bg-surface-3 hover:bg-surface-hover text-primary border border-border-subtle cursor-pointer"
                   >
                     Apply to Current Track
                   </button>
@@ -326,41 +334,37 @@ export const PlayerBar: React.FC = () => {
         </div>
 
         <button
-          onClick={() => setImmersiveOpen(!immersiveOpen)}
+          onClick={() => setActiveTab(activeTab === "lyrics" ? "discover" : "lyrics")}
           aria-label="Lyrics"
-          title="Lyrics (L)"
-          className={`p-2 rounded-lg transition cursor-pointer ${
-            immersiveOpen
-              ? "text-[var(--vx-accent-2)] bg-surface-3"
+          title="Inline Lyrics"
+          className={`p-2 rounded-lg vx-interactive cursor-pointer ${
+            activeTab === "lyrics"
+              ? "text-[var(--vx-accent)]"
               : "text-muted hover:text-primary hover:bg-surface-3"
           }`}
+          style={
+            activeTab === "lyrics"
+              ? { background: "color-mix(in srgb, var(--vx-accent) 18%, transparent)" }
+              : undefined
+          }
         >
           <Mic2 className="w-4 h-4" />
-        </button>
-
-        <button
-          onClick={() => setActiveTab("tuning")}
-          aria-label="Audio Tuning"
-          title="Audio Tuning"
-          className={`p-2 rounded-lg transition cursor-pointer ${
-            !dsp.bit_perfect &&
-            (dsp.spatial_profile !== "off" || dsp.tube_warmth > 0 || dsp.bass_boost_db > 0)
-              ? "text-[var(--vx-accent-2)] bg-surface-3"
-              : "text-muted hover:text-primary hover:bg-surface-3"
-          }`}
-        >
-          <SlidersHorizontal className="w-4 h-4" />
         </button>
 
         <button
           onClick={() => setRightPanelOpen(!rightPanelOpen)}
           aria-label="Queue"
           title="Queue & Related"
-          className={`p-2 rounded-lg transition cursor-pointer ${
+          className={`p-2 rounded-lg vx-interactive cursor-pointer ${
             rightPanelOpen
-              ? "text-[var(--vx-accent-2)] bg-surface-3"
+              ? "text-[var(--vx-accent)]"
               : "text-muted hover:text-primary hover:bg-surface-3"
           }`}
+          style={
+            rightPanelOpen
+              ? { background: "color-mix(in srgb, var(--vx-accent) 18%, transparent)" }
+              : undefined
+          }
         >
           <ListOrdered className="w-4 h-4" />
         </button>
@@ -370,7 +374,7 @@ export const PlayerBar: React.FC = () => {
             onClick={() => toggleMute()}
             aria-label={playback.muted ? "Unmute" : "Mute"}
             title="Mute (M)"
-            className="p-1.5 rounded-lg text-muted hover:text-primary cursor-pointer"
+            className="p-1.5 rounded-lg text-muted hover:text-primary vx-interactive cursor-pointer"
           >
             {playback.muted || playback.volume === 0 ? (
               <VolumeX className="w-4 h-4 text-danger" />
@@ -391,10 +395,19 @@ export const PlayerBar: React.FC = () => {
         </div>
 
         <button
-          onClick={() => setImmersiveOpen(true)}
+          onClick={() => setImmersiveOpen(!immersiveOpen)}
           aria-label="Fullscreen"
           title="Fullscreen (L)"
-          className="p-2 rounded-lg text-muted hover:text-primary hover:bg-surface-3 transition cursor-pointer"
+          className={`p-2 rounded-lg vx-interactive cursor-pointer ${
+            immersiveOpen
+              ? "text-[var(--vx-accent)]"
+              : "text-muted hover:text-primary hover:bg-surface-3"
+          }`}
+          style={
+            immersiveOpen
+              ? { background: "color-mix(in srgb, var(--vx-accent) 18%, transparent)" }
+              : undefined
+          }
         >
           <Maximize2 className="w-4 h-4" />
         </button>

@@ -27,8 +27,8 @@ impl SmtcManager {
             let taskbar = TaskbarThumbControls::new(app.clone(), hwnd);
 
             let config = PlatformConfig {
-                dbus_name: "voxtrona_desktop",
-                display_name: "Voxtrona Music",
+                dbus_name: "harmonic_desktop",
+                display_name: "Harmonic Music",
                 hwnd,
             };
 
@@ -46,7 +46,7 @@ impl SmtcManager {
                         _ => None,
                     };
                     if let Some(act) = action {
-                        let _ = app_clone.emit("voxtrona:media-key", act);
+                        let _ = app_clone.emit("harmonic:media-key", act);
                     }
                 });
             }

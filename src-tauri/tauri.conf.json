@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Voxtrona Music",
+  "productName": "Harmonic",
   "version": "1.0.0",
-  "identifier": "com.voxtrona.desktop",
+  "identifier": "com.harmonic.desktop",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Voxtrona Music — Audiophile Desktop Studio",
+        "title": "Harmonic — Audiophile Desktop Studio",
         "width": 1380,
         "height": 860,
         "minWidth": 1024,
@@ -25,10 +25,15 @@
       }
     ],
     "security": {
-      "csp": null,
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' asset: http://asset.localhost https: data: blob:; media-src 'self' asset: http://asset.localhost https: blob:; connect-src 'self' ipc: http://ipc.localhost https: wss: http://localhost:* http://127.0.0.1:* ws://localhost:* ws://127.0.0.1:*; worker-src 'self' blob:; object-src 'none'; base-uri 'self'",
       "assetProtocol": {
         "enable": true,
-        "scope": ["**"]
+        "scope": [
+          "$AUDIO/**",
+          "$APPDATA/**",
+          "$CACHE/**",
+          "$DATA/HarmonicDesktop/**"
+        ]
       }
     }
   },

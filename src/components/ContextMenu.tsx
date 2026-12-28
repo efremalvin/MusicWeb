@@ -12,7 +12,7 @@ import {
   ChevronRight,
   Activity,
 } from "lucide-react";
-import { useVoxtronaStore } from "../store/useVoxtronaStore";
+import { useHarmonicStore } from "../store/useHarmonicStore";
 import { api, isTauriEnv } from "../lib/api";
 
 export const ContextMenu: React.FC = () => {
@@ -35,7 +35,7 @@ export const ContextMenu: React.FC = () => {
     checkYtTrackQuality,
     deleteTrack,
     showToast,
-  } = useVoxtronaStore();
+  } = useHarmonicStore();
 
   const [showPlaylists, setShowPlaylists] = useState(false);
 
@@ -46,13 +46,16 @@ export const ContextMenu: React.FC = () => {
   useEffect(() => {
     if (!contextMenu) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeContextMenu();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeContextMenu();
+      }
     };
     const onClick = () => closeContextMenu();
-    window.addEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
     window.addEventListener("click", onClick);
     return () => {
-      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keydown", onKey, true);
       window.removeEventListener("click", onClick);
     };
   }, [contextMenu, closeContextMenu]);
@@ -89,7 +92,7 @@ export const ContextMenu: React.FC = () => {
         <div className="font-semibold text-primary truncate">
           {localTrack?.title ?? ytTrack?.title}
         </div>
-        <div className="text-[10px] text-muted truncate">
+        <div className="text-xs text-muted truncate">
           {localTrack?.artist ?? ytTrack?.artist}
         </div>
       </div>
@@ -159,7 +162,7 @@ export const ContextMenu: React.FC = () => {
         {showPlaylists && (
           <div className="pl-4 pr-1 py-1 space-y-0.5 max-h-32 overflow-y-auto vx-scroll">
             {playlists.length === 0 ? (
-              <div className="px-2 py-1 text-[11px] text-subtle">
+              <div className="px-2 py-1 text-xs text-subtle">
                 Create a playlist first
               </div>
             ) : (
@@ -170,7 +173,7 @@ export const ContextMenu: React.FC = () => {
                     if (localTrack) addTrackToPlaylist(pl.id, localTrack.id);
                     else if (ytTrack) addYtTrackToPlaylist(pl.id, ytTrack);
                   })}
-                  className="w-full text-left px-2 py-1.5 rounded-lg text-[11px] text-muted hover:text-primary vx-hover truncate cursor-pointer"
+                  className="w-full text-left px-2 py-1.5 rounded-lg text-xs text-muted hover:text-primary vx-hover truncate cursor-pointer"
                 >
                   + {pl.name}
                 </button>

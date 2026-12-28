@@ -244,6 +244,7 @@ export type NavTab =
   | "wrapped"
   | "sources"
   | "sync"
+  | "lyrics"
   | "settings";
 
 export interface YtTrack {
@@ -282,6 +283,7 @@ export interface LosslessBridgeConfig {
   base_url: string;
   username: string;
   password: string;
+  has_password?: boolean;
   custom_endpoint_template: string;
   stream_quality: LosslessStreamQuality;
   download_dir: string;
@@ -362,5 +364,23 @@ export interface AppSettings {
   immersiveShowCover?: boolean;
   immersiveCoverSide?: "left" | "right";
   immersiveVisualMode?: "spectrum" | "cover";
+  immersiveLayoutMode?: "split" | "compact";
   lyricsFontSize?: "sm" | "md" | "lg" | "xl";
+  lyricsSizePct?: number;
+  lyricsVisualStyle?: "spring" | "bloom" | "minimal";
+  lyricsFadePast?: boolean;
+  lyricsIncreasedSpacing?: boolean;
+  lyricsBgPopOut?: boolean;
+  lyricsBackgroundMode?: "dynamic" | "cover" | "none";
+  lyricsBackgroundEngine?: "spicy" | "amll";
+  lyricsBackgroundBlur?: number;
+  railAnimatedBackground?: boolean;
+  lyricsGlobalOffsetMs?: number;
+  lyricsSeekCompensation?: boolean;
+  lyricsSmoothScroll?: boolean;
+  lyricsEarlyScroll?: boolean;
+  lyricsEarlyScrollMs?: number;
+  lyricsUseSystemFont?: boolean;
+  lyricsLimitFps?: boolean;
+  lyricsMaxFps?: number;
 }

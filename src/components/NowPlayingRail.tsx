@@ -10,9 +10,12 @@ import {
   Compass,
   ListPlus,
   Wand2,
+  Maximize2,
 } from "lucide-react";
-import { useVoxtronaStore } from "../store/useVoxtronaStore";
+import { useHarmonicStore } from "../store/useHarmonicStore";
 import { ArtworkImage } from "./ArtworkImage";
+import { MarqueeText } from "./MarqueeText";
+import { FluidMeshCanvas } from "./lyrics/FluidMeshCanvas";
 import { LyricsView } from "./lyrics/LyricsView";
 import { TrackListSkeleton } from "./Skeletons";
 import { artworkToUrl } from "../lib/api";
@@ -49,7 +52,11 @@ export const NowPlayingRail: React.FC = () => {
     refreshSmartUpNext,
     appSettings,
     updateAppSettings,
-  } = useVoxtronaStore();
+    activeTab,
+    immersiveOpen,
+    setActiveTab,
+    setImmersiveOpen,
+  } = useHarmonicStore();
 
   const fontSizes: ("sm" | "md" | "lg" | "xl")[] = ["sm", "md", "lg", "xl"];
   const curFontSize = appSettings.lyricsFontSize ?? "md";
@@ -63,7 +70,8 @@ export const NowPlayingRail: React.FC = () => {
   const [savingQueue, setSavingQueue] = useState(false);
   const [queuePlName, setQueuePlName] = useState("");
 
-  if (!rightPanelOpen) return null;
+  const railAnimatedBg = appSettings.railAnimatedBackground ?? false;
+  const centerLyricsOpen = activeTab === "lyrics";
 
   const prefersReduced =
     appSettings.reduceMotion ||
@@ -78,9 +86,29 @@ export const NowPlayingRail: React.FC = () => {
     currentYtTrack?.artist ?? currentTrack?.artist ?? currentRadio?.genre ?? "";
 
   return (
-    <aside className="w-76 shrink-0 border-l border-border-subtle vx-chrome flex flex-col h-full">
+    <aside
+      aria-hidden={!rightPanelOpen}
+      className={`relative hidden md:flex shrink-0 rounded-2xl flex-col h-full overflow-hidden transition-[width,opacity,transform] duration-260 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+        rightPanelOpen
+          ? "w-76 opacity-100 translate-x-0 vx-canvas-panel"
+          : "w-0 opacity-0 translate-x-3 pointer-events-none border-0"
+      }`}
+    >
+      <div className="w-76 h-full flex flex-col relative">
+      {railAnimatedBg && artUrl && !immersiveOpen && (
+        <FluidMeshCanvas
+          imageUrl={artUrl}
+          mode="dynamic"
+          blurPx={36}
+          active={rightPanelOpen && !immersiveOpen}
+          reducedMotion={prefersReduced}
+          maxFps={15}
+          dimOpacity={0.62}
+        />
+      )}
+
       {/* Clean Minimal Tab Header (like Spotify Queue / Related / Lyrics) */}
-      <div className="px-4 h-12 border-b border-border-subtle flex items-center justify-between shrink-0">
+      <div className="relative z-10 px-4 h-12 border-b border-border-subtle flex items-center justify-between shrink-0">
         <div className="flex items-center gap-4">
           {(
             [
@@ -112,30 +140,83 @@ export const NowPlayingRail: React.FC = () => {
         </button>
       </div>
 
-      {/* TAB 1: QUEUE (Now Playing + Next Up with Thumbnails) */}
+      {/* TAB 1: QUEUE (Now Playing Card + Mini Live Lyrics + Next Up) */}
       {rightPanelTab === "queue" ? (
-        <div className="flex-1 flex flex-col min-h-0">
-          {/* Now Playing Compact Row */}
+        <div key="rail-queue" className="vx-apple-tab-enter relative z-10 flex-1 flex flex-col min-h-0">
+          {/* Now Playing Big Cover + Marquee + Mini Live Lyrics Card (matches 01:42 / 01:50) */}
           {(currentYtTrack || currentTrack || currentRadio) && (
-            <div className="px-4 pt-3 pb-2 space-y-2 shrink-0">
-              <div className="text-[11px] font-semibold text-muted">Now playing</div>
-              <div className="flex items-center gap-2.5">
-                <div className="w-10 h-10 rounded-lg overflow-hidden bg-surface-3 shrink-0">
-                  <ArtworkImage
-                    src={artUrl}
-                    videoId={currentYtTrack?.video_id}
-                    alt={title}
-                    iconClassName="w-5 h-5 text-white/70"
-                    loading="eager"
-                  />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-semibold text-[var(--vx-accent-2)] truncate">
-                    {title}
-                  </div>
-                  <div className="text-[11px] text-muted truncate">{artist}</div>
-                </div>
+            <div className="px-3.5 pt-3 pb-2 space-y-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setImmersiveOpen(true)}
+                className="block w-full aspect-square rounded-xl overflow-hidden bg-surface-3 border border-border-subtle shadow-lg cursor-pointer vx-interactive"
+                title="Open Cinema Fullscreen (L)"
+              >
+                <ArtworkImage
+                  src={artUrl}
+                  videoId={currentYtTrack?.video_id}
+                  alt={title}
+                  iconClassName="w-10 h-10 text-white/70"
+                  loading="eager"
+                />
+              </button>
+              <div className="min-w-0">
+                <MarqueeText
+                  text={title}
+                  className="text-sm font-display font-bold text-primary"
+                />
+                <MarqueeText text={artist} className="text-xs text-muted" />
               </div>
+
+              {/* Animated Mini Live Lyrics Card (ONLY shown when center Inline Lyrics & Cinema View are closed!) */}
+              {!centerLyricsOpen && !immersiveOpen && lyrics && lyrics.lines.length > 0 && (
+                <div className="rounded-xl overflow-hidden bg-black/30 border border-white/10 backdrop-blur-md flex flex-col h-48">
+                  <div className="px-3 py-1.5 border-b border-white/[0.08] flex items-center justify-between gap-2 shrink-0">
+                    <div className="min-w-0 flex items-center gap-1.5">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-white/60 shrink-0">
+                        Lyrics
+                      </span>
+                      {lyrics.source && lyrics.source !== "None" && (
+                        <span
+                          className="text-xs text-white/40 truncate"
+                          title={`${lyrics.source}${lyrics.sync_type ? ` (${lyrics.sync_type})` : ""}`}
+                        >
+                          • {lyrics.source}
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("lyrics")}
+                      aria-label="Expand Inline Lyrics"
+                      title="Open Inline Lyrics"
+                      className="p-1 rounded-md text-white/60 hover:text-white hover:bg-white/10 vx-interactive cursor-pointer shrink-0"
+                    >
+                      <Maximize2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                  <div className="flex-1 min-h-0 flex flex-col">
+                    <LyricsView
+                      lyrics={lyrics}
+                      loading={lyricsLoading}
+                      positionSecs={playback.position_secs}
+                      isPlaying={playback.is_playing}
+                      offsetMs={lyricOffsetMs}
+                      active={
+                        rightPanelOpen &&
+                        rightPanelTab === "queue" &&
+                        !centerLyricsOpen &&
+                        !immersiveOpen
+                      }
+                      mode="rail"
+                      compact
+                      fontSize="sm"
+                      reducedMotion={prefersReduced}
+                      onSeek={(t) => seek(t)}
+                    />
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -158,11 +239,11 @@ export const NowPlayingRail: React.FC = () => {
                   onChange={(e) => setQueuePlName(e.target.value)}
                   placeholder="Playlist name..."
                   autoFocus
-                  className="flex-1 min-w-0 px-2 py-1 rounded-lg text-[11px] vx-input focus:outline-none"
+                  className="flex-1 min-w-0 px-2 py-1 rounded-lg text-xs vx-input focus:outline-none"
                 />
                 <button
                   type="submit"
-                  className="px-2 py-1 rounded-lg text-[10px] font-semibold bg-[var(--vx-accent)] text-white cursor-pointer"
+                  className="px-2 py-1 rounded-lg text-xs font-semibold bg-[var(--vx-accent)] text-white cursor-pointer"
                 >
                   Save
                 </button>
@@ -176,7 +257,7 @@ export const NowPlayingRail: React.FC = () => {
               </form>
             ) : (
               <>
-                <span className="text-[11px] font-semibold text-muted">Next up</span>
+                <span className="text-xs font-semibold text-muted">Next up</span>
                 <div className="flex items-center gap-0.5">
                   <button
                     onClick={() => refreshSmartUpNext()}
@@ -267,7 +348,7 @@ export const NowPlayingRail: React.FC = () => {
                       >
                         {item.title}
                       </div>
-                      <div className="text-[11px] text-muted truncate">{item.artist}</div>
+                      <div className="text-xs text-muted truncate">{item.artist}</div>
                     </div>
 
                     <div className="hidden group-hover:flex items-center gap-0.5 shrink-0">
@@ -313,14 +394,14 @@ export const NowPlayingRail: React.FC = () => {
           </div>
         </div>
       ) : rightPanelTab === "lyrics" ? (
-        <div className="flex-1 flex flex-col min-h-0">
+        <div key="rail-lyrics" className="vx-apple-tab-enter relative z-10 flex-1 flex flex-col min-h-0">
           <div className="px-3 py-2 border-b border-border-subtle flex flex-wrap items-center justify-between gap-1.5 shrink-0">
             <div className="flex flex-wrap items-center gap-1">
               {lyricsCandidates.map((cand) => (
                 <button
                   key={cand.id}
                   onClick={() => selectLyricsCandidate(cand.id)}
-                  className={`px-2 py-0.5 rounded-full text-[10px] font-semibold whitespace-nowrap cursor-pointer ${
+                  className={`px-2 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap cursor-pointer ${
                     lyrics?.id === cand.id
                       ? "bg-[var(--vx-accent)] text-white"
                       : "bg-surface-3 text-muted hover:text-primary"
@@ -336,7 +417,7 @@ export const NowPlayingRail: React.FC = () => {
                 disabled={curFontSize === "sm"}
                 aria-label="Decrease lyrics font size"
                 title="Smaller font"
-                className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-surface-3 text-muted hover:text-primary disabled:opacity-35 cursor-pointer"
+                className="px-1.5 py-0.5 rounded-md text-xs font-bold bg-surface-3 text-muted hover:text-primary disabled:opacity-35 cursor-pointer"
               >
                 A-
               </button>
@@ -345,7 +426,7 @@ export const NowPlayingRail: React.FC = () => {
                 disabled={curFontSize === "xl"}
                 aria-label="Increase lyrics font size"
                 title="Larger font"
-                className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-surface-3 text-muted hover:text-primary disabled:opacity-35 cursor-pointer"
+                className="px-1.5 py-0.5 rounded-md text-xs font-bold bg-surface-3 text-muted hover:text-primary disabled:opacity-35 cursor-pointer"
               >
                 A+
               </button>
@@ -373,7 +454,7 @@ export const NowPlayingRail: React.FC = () => {
           />
         </div>
       ) : (
-        <div className="flex-1 overflow-y-auto vx-scroll p-2 space-y-0.5">
+        <div key="rail-related" className="vx-apple-tab-enter relative z-10 flex-1 overflow-y-auto vx-scroll p-2 space-y-0.5">
           {relatedLoading ? (
             <TrackListSkeleton rows={6} compact />
           ) : relatedTracks.length === 0 ? (
@@ -404,7 +485,7 @@ export const NowPlayingRail: React.FC = () => {
                   <div className="text-xs font-medium text-primary truncate" title={rt.title}>
                     {rt.title}
                   </div>
-                  <div className="text-[11px] text-muted truncate">{rt.artist}</div>
+                  <div className="text-xs text-muted truncate">{rt.artist}</div>
                 </div>
                 <button
                   onClick={(e) => {
@@ -421,6 +502,7 @@ export const NowPlayingRail: React.FC = () => {
           )}
         </div>
       )}
+      </div>
     </aside>
   );
 };

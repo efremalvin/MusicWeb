@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   X,
@@ -8,10 +8,10 @@ import {
   Pause,
   SkipBack,
   SkipForward,
-  Mic2,
-  Plus,
-  RefreshCw,
-  Upload,
+  Shuffle,
+  Repeat,
+  Repeat1,
+  Heart,
   ListOrdered,
   Compass,
   ListPlus,
@@ -20,10 +20,20 @@ import {
   ArrowUp,
   ArrowDown,
   Settings2,
+  FileText,
+  PanelTop,
+  Columns2,
+  Maximize,
+  Minimize,
 } from "lucide-react";
-import { useVoxtronaStore } from "../store/useVoxtronaStore";
+import { useHarmonicStore } from "../store/useHarmonicStore";
 import { ArtworkImage } from "./ArtworkImage";
+import { MarqueeText } from "./MarqueeText";
 import { LyricsView } from "./lyrics/LyricsView";
+import { AmllBackground } from "./lyrics/AmllBackground";
+import { LyricsSettingsModal } from "./lyrics/LyricsSettingsModal";
+import { LocalLyricsModal } from "./lyrics/LocalLyricsModal";
+import { Modal } from "./Modal";
 import { TrackListSkeleton } from "./Skeletons";
 import { api, artworkToUrl, formatTime, isTauriEnv } from "../lib/api";
 
@@ -34,19 +44,17 @@ export const ImmersivePlayerModal: React.FC = () => {
     currentTrack,
     currentYtTrack,
     currentRadio,
+    ytFavoriteIds,
     playback,
+    shuffle,
+    repeatMode,
     queue,
     queueIndex,
     lyrics,
-    lyricsCandidates,
     lyricsLoading,
     lyricOffsetMs,
     relatedTracks,
     relatedLoading,
-    setLyricOffsetMs,
-    refetchLyrics,
-    selectLyricsCandidate,
-    importManualLyrics,
     playQueueIndex,
     playYtTrack,
     addYtToQueue,
@@ -58,21 +66,75 @@ export const ImmersivePlayerModal: React.FC = () => {
     appSettings,
     updateAppSettings,
     togglePlayPause,
+    toggleShuffle,
+    cycleRepeat,
+    toggleFavorite,
+    toggleYtFavorite,
     nextTrack,
     prevTrack,
     seek,
-  } = useVoxtronaStore();
+    setVolume,
+  } = useHarmonicStore();
 
   const [panelTab, setPanelTab] = useState<"lyrics" | "queue" | "related">("lyrics");
-  const [lyricsSettingsOpen, setLyricsSettingsOpen] = useState(false);
-  const manualLyricsInputRef = useRef<HTMLInputElement | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [localDbOpen, setLocalDbOpen] = useState(false);
+  const [draggingPos, setDraggingPos] = useState<number | null>(null);
+  const [osFullscreen, setOsFullscreen] = useState(false);
+  const [mouseActive, setMouseActive] = useState(false);
+  const mouseIdleTimerRef = React.useRef<number | null>(null);
+
+  const handleStageMouseMove = () => {
+    setMouseActive(true);
+    if (mouseIdleTimerRef.current) window.clearTimeout(mouseIdleTimerRef.current);
+    mouseIdleTimerRef.current = window.setTimeout(() => {
+      setMouseActive(false);
+    }, 2200);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (mouseIdleTimerRef.current) window.clearTimeout(mouseIdleTimerRef.current);
+    };
+  }, []);
+
+  const toggleOsFullscreen = async () => {
+    if (!isTauriEnv()) return;
+    try {
+      const win = getCurrentWindow();
+      const next = !(await win.isFullscreen());
+      await win.setFullscreen(next);
+      setOsFullscreen(next);
+    } catch {
+      // ignore
+    }
+  };
+
+  useEffect(() => {
+    if (!immersiveOpen) {
+      if (isTauriEnv() && osFullscreen) {
+        getCurrentWindow()
+          .setFullscreen(false)
+          .then(() => setOsFullscreen(false))
+          .catch(() => {});
+      }
+      return;
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "F11") {
+        e.preventDefault();
+        toggleOsFullscreen();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [immersiveOpen, osFullscreen]);
 
   const prefersReduced =
     appSettings.reduceMotion ||
     (typeof window !== "undefined" &&
       window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
 
-  // Smooth Apple-UI mount/unmount lifecycle so both enter & exit animate fluidly
   const [mounted, setMounted] = useState(immersiveOpen);
   const [visible, setVisible] = useState(immersiveOpen);
 
@@ -95,41 +157,47 @@ export const ImmersivePlayerModal: React.FC = () => {
       };
     } else {
       setVisible(false);
-      setLyricsSettingsOpen(false);
+      setSettingsOpen(false);
+      setLocalDbOpen(false);
       if (prefersReduced) {
         setMounted(false);
         return;
       }
       const timer = window.setTimeout(() => {
         setMounted(false);
-      }, 380);
+      }, 250);
       return () => window.clearTimeout(timer);
     }
   }, [immersiveOpen, prefersReduced]);
 
-  const handleManualLyricsFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      importManualLyrics(String(reader.result ?? ""));
-    };
-    reader.readAsText(file);
-    e.target.value = "";
-  };
-
   if (!mounted) return null;
 
-  const showCover = appSettings.immersiveShowCover ?? true;
-  const coverSide = appSettings.immersiveCoverSide ?? "left";
-  const fontSize = appSettings.lyricsFontSize ?? "md";
+  const layoutMode = appSettings.immersiveLayoutMode ?? "split";
+  const bgMode = appSettings.lyricsBackgroundMode ?? "dynamic";
+  const bgEngine = appSettings.lyricsBackgroundEngine ?? "spicy";
+  const bgBlur = appSettings.lyricsBackgroundBlur ?? 48;
+  const maxFps = appSettings.lyricsLimitFps ? appSettings.lyricsMaxFps ?? 140 : null;
 
   const artUrl =
     currentYtTrack?.thumbnail_url || artworkToUrl(currentTrack?.artwork_path) || null;
   const title =
-    currentYtTrack?.title ?? currentTrack?.title ?? currentRadio?.name ?? "Voxtrona";
+    currentYtTrack?.title ?? currentTrack?.title ?? currentRadio?.name ?? "Harmonic";
   const artist =
     currentYtTrack?.artist ?? currentTrack?.artist ?? currentRadio?.genre ?? "";
+
+  const isFav = currentTrack
+    ? currentTrack.is_favorite
+    : currentYtTrack
+    ? !!ytFavoriteIds[currentYtTrack.video_id]
+    : false;
+
+  const duration =
+    playback.duration_secs ||
+    currentYtTrack?.duration_secs ||
+    currentTrack?.duration_secs ||
+    0;
+  const displayPos = draggingPos ?? playback.position_secs;
+  const progressPct = duration > 0 ? Math.min(100, (displayPos / duration) * 100) : 0;
 
   const handleMinimize = () => {
     if (isTauriEnv()) getCurrentWindow().minimize();
@@ -143,76 +211,326 @@ export const ImmersivePlayerModal: React.FC = () => {
     else getCurrentWindow().close();
   };
 
-  const coverPanel = (
+  const handleToggleFav = () => {
+    if (currentTrack) toggleFavorite(currentTrack.id);
+    else if (currentYtTrack) toggleYtFavorite(currentYtTrack);
+  };
+
+  const toggleLayoutMode = () => {
+    updateAppSettings({
+      immersiveLayoutMode: layoutMode === "split" ? "compact" : "split",
+    });
+  };
+
+  // Reference-style Album Cover with Hover-Only Glass Overlay (Top Pill, Center Heart, Vertical Volume, Bottom Transport)
+  const coverCard = (
     <div
-      className="lg:col-span-5 flex flex-col items-center justify-center gap-5 px-4 vx-immersive-art"
+      className="lg:col-span-5 flex flex-col items-center justify-center px-4 vx-immersive-art"
       style={{
         opacity: visible ? 1 : 0,
         transform: visible
           ? "translate3d(0, 0, 0) scale(1)"
-          : "translate3d(0, 26px, 0) scale(0.9)",
+          : "translate3d(0, 22px, 0) scale(0.92)",
       }}
     >
-      <div
-        className="w-64 h-64 sm:w-80 sm:h-80 rounded-3xl overflow-hidden shadow-2xl border border-white/15"
-        style={{ boxShadow: "0 24px 64px -12px var(--vx-accent-glow)" }}
-      >
-        <ArtworkImage
-          src={artUrl}
-          videoId={currentYtTrack?.video_id}
-          alt={title}
-          iconClassName="w-20 h-20 text-white/75"
-          spin={playback.is_playing}
-          loading="eager"
-        />
-      </div>
-
-      <div className="text-center space-y-0.5 max-w-sm">
-        <h2 className="font-display font-bold text-2xl text-white truncate">{title}</h2>
-        <p className="text-sm text-white/70 truncate">{artist}</p>
-      </div>
-
-      <div className="w-full max-w-sm space-y-2.5">
-        <div className="flex items-center gap-2.5 text-[11px] font-mono-tech text-white/60">
-          <span className="w-9 text-right">{formatTime(playback.position_secs)}</span>
-          <input
-            type="range"
-            min={0}
-            max={playback.duration_secs || 1}
-            step={0.1}
-            value={playback.position_secs}
-            onChange={(e) => seek(parseFloat(e.target.value))}
-            className="flex-1 h-1 vx-slider"
+      <div className="w-80 sm:w-[448px] max-w-full space-y-4">
+        {/* Square Rounded Cover Art + Hover Controls Overlay */}
+        <div
+          className="group/art relative aspect-square w-full rounded-2xl overflow-hidden shadow-2xl border border-white/12 bg-black/40"
+          style={{ boxShadow: "0 28px 70px -16px rgba(0,0,0,0.72)" }}
+        >
+          <ArtworkImage
+            src={artUrl}
+            videoId={currentYtTrack?.video_id}
+            alt={title}
+            iconClassName="w-24 h-24 text-white/70"
+            loading="eager"
           />
-          <span className="w-9">{formatTime(playback.duration_secs)}</span>
+
+          {/* Hover-Only Glass Overlay — Group 1: Playback, Queue, Fullscreen, Exit */}
+          <div className="absolute inset-0 bg-black/45 opacity-0 group-hover/art:opacity-100 transition-opacity duration-200 flex flex-col justify-between p-4">
+            {/* Top Action Pill Row (Grouped cleanly: Queue, Related, True Fullscreen, Exit) */}
+            <div className="flex items-center justify-center">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-black/50 backdrop-blur-xl border border-white/15 shadow-lg">
+                <button
+                  onClick={() => setPanelTab(panelTab === "queue" ? "lyrics" : "queue")}
+                  aria-label="Up Next"
+                  title="Up Next"
+                  className={`w-8 h-8 rounded-full flex items-center justify-center vx-interactive cursor-pointer ${
+                    panelTab === "queue"
+                      ? "bg-white text-black"
+                      : "text-white/80 hover:text-white hover:bg-white/15"
+                  }`}
+                >
+                  <ListOrdered className="w-4 h-4" />
+                </button>
+                <button
+                  onClick={() => setPanelTab(panelTab === "related" ? "lyrics" : "related")}
+                  aria-label="Related"
+                  title="Related"
+                  className={`w-8 h-8 rounded-full flex items-center justify-center vx-interactive cursor-pointer ${
+                    panelTab === "related"
+                      ? "bg-white text-black"
+                      : "text-white/80 hover:text-white hover:bg-white/15"
+                  }`}
+                >
+                  <Compass className="w-4 h-4" />
+                </button>
+                <div className="w-px h-4 bg-white/15 mx-0.5" />
+                <button
+                  onClick={toggleOsFullscreen}
+                  aria-label="Toggle Monitor Fullscreen"
+                  title={osFullscreen ? "Windowed Fullscreen (F11)" : "True Fullscreen (F11)"}
+                  className={`w-8 h-8 rounded-full flex items-center justify-center vx-interactive cursor-pointer ${
+                    osFullscreen
+                      ? "bg-white text-black"
+                      : "text-white/80 hover:text-white hover:bg-white/15"
+                  }`}
+                >
+                  {osFullscreen ? (
+                    <Minimize className="w-4 h-4" />
+                  ) : (
+                    <Maximize className="w-4 h-4" />
+                  )}
+                </button>
+                <button
+                  onClick={() => setImmersiveOpen(false)}
+                  aria-label="Exit Cinema View"
+                  title="Exit (Esc)"
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/20 vx-interactive cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            {/* Center: Big Translucent Heart + Right Vertical Volume Bar */}
+            <div className="relative flex-1 flex items-center justify-center">
+              {(currentTrack || currentYtTrack) && (
+                <button
+                  onClick={handleToggleFav}
+                  aria-label="Favorite"
+                  title={isFav ? "Remove from Favorites" : "Add to Favorites"}
+                  className="p-3 rounded-full vx-interactive cursor-pointer"
+                >
+                  <Heart
+                    className={`w-28 h-28 drop-shadow-2xl transition-all duration-200 ${
+                      isFav
+                        ? "fill-white text-white scale-105"
+                        : "fill-white/35 text-white/60 hover:fill-white/60"
+                    }`}
+                  />
+                </button>
+              )}
+
+              {/* Vertical Volume Slider on Right Edge */}
+              <div
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 h-36 w-4 rounded-full bg-white/20 backdrop-blur-md flex items-end overflow-hidden p-0.5 cursor-pointer"
+                title={`Volume: ${Math.round((playback.muted ? 0 : playback.volume) * 100)}%`}
+              >
+                <div
+                  className="w-full rounded-full bg-white transition-[height] duration-75"
+                  style={{ height: `${(playback.muted ? 0 : playback.volume) * 100}%` }}
+                />
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.02}
+                  value={playback.muted ? 0 : playback.volume}
+                  onChange={(e) => setVolume(parseFloat(e.target.value))}
+                  aria-label="Volume"
+                  className="absolute inset-0 opacity-0 cursor-pointer"
+                  style={{ writingMode: "vertical-lr", direction: "rtl" }}
+                />
+              </div>
+            </div>
+
+            {/* Bottom Transport Row inside Cover Hover (+25% larger) */}
+            <div className="flex items-center justify-center gap-5 pb-1">
+              <button
+                onClick={toggleShuffle}
+                aria-label="Shuffle"
+                className={`p-2 rounded-full vx-interactive cursor-pointer ${
+                  shuffle ? "text-white" : "text-white/55 hover:text-white"
+                }`}
+              >
+                <Shuffle className="w-5 h-5" />
+              </button>
+              <button
+                onClick={() => prevTrack()}
+                aria-label="Previous"
+                className="p-2 rounded-full text-white/90 hover:text-white vx-interactive cursor-pointer"
+              >
+                <SkipBack className="w-6 h-6 fill-current" />
+              </button>
+              <button
+                onClick={() => togglePlayPause()}
+                aria-label={playback.is_playing ? "Pause" : "Play"}
+                className="w-14 h-14 rounded-full bg-white/95 text-black flex items-center justify-center shadow-xl hover:scale-105 vx-interactive cursor-pointer"
+              >
+                {playback.is_playing ? (
+                  <Pause className="w-6 h-6 fill-current" />
+                ) : (
+                  <Play className="w-6 h-6 fill-current ml-0.5" />
+                )}
+              </button>
+              <button
+                onClick={() => nextTrack()}
+                aria-label="Next"
+                className="p-2 rounded-full text-white/90 hover:text-white vx-interactive cursor-pointer"
+              >
+                <SkipForward className="w-6 h-6 fill-current" />
+              </button>
+              <button
+                onClick={cycleRepeat}
+                aria-label="Repeat"
+                className={`p-2 rounded-full vx-interactive cursor-pointer ${
+                  repeatMode !== "off" ? "text-white" : "text-white/55 hover:text-white"
+                }`}
+              >
+                {repeatMode === "one" ? (
+                  <Repeat1 className="w-5 h-5" />
+                ) : (
+                  <Repeat className="w-5 h-5" />
+                )}
+              </button>
+            </div>
+          </div>
         </div>
-        <div className="flex items-center justify-center gap-5">
-          <button
-            onClick={() => prevTrack()}
-            aria-label="Previous"
-            className="p-2.5 rounded-full text-white/85 hover:bg-white/10 cursor-pointer"
-          >
-            <SkipBack className="w-5 h-5 fill-current" />
-          </button>
-          <button
-            onClick={() => togglePlayPause()}
-            aria-label={playback.is_playing ? "Pause" : "Play"}
-            className="w-12 h-12 rounded-full bg-white text-black flex items-center justify-center shadow-2xl hover:scale-105 transition cursor-pointer"
-          >
-            {playback.is_playing ? (
-              <Pause className="w-5 h-5 fill-current" />
-            ) : (
-              <Play className="w-5 h-5 fill-current ml-0.5" />
+
+        {/* Sleek Minimal Progress Bar right below Cover (+25% scaled) */}
+        <div className="space-y-1.5">
+          <div className="relative h-3.5 flex items-center group">
+            <div className="w-full h-1.5 rounded-full bg-white/20 overflow-hidden">
+              <div
+                className="h-full rounded-full bg-white transition-[width] duration-75"
+                style={{ width: `${currentRadio ? 100 : progressPct}%` }}
+              />
+            </div>
+            {!currentRadio && duration > 0 && (
+              <input
+                type="range"
+                min={0}
+                max={duration}
+                step={0.1}
+                value={displayPos}
+                onChange={(e) => setDraggingPos(parseFloat(e.target.value))}
+                onMouseUp={(e) => {
+                  const val = parseFloat((e.target as HTMLInputElement).value);
+                  setDraggingPos(null);
+                  seek(val);
+                }}
+                aria-label="Seek"
+                className="absolute inset-0 w-full opacity-0 cursor-pointer"
+              />
             )}
-          </button>
-          <button
-            onClick={() => nextTrack()}
-            aria-label="Next"
-            className="p-2.5 rounded-full text-white/85 hover:bg-white/10 cursor-pointer"
-          >
-            <SkipForward className="w-5 h-5 fill-current" />
-          </button>
+          </div>
+          <div className="flex items-center justify-between text-xs font-mono-tech text-white/65">
+            <span>{currentRadio ? "LIVE" : formatTime(displayPos)}</span>
+            <span>{currentRadio ? "∞" : formatTime(duration)}</span>
+          </div>
         </div>
+
+        {/* Marquee Title & Artist (+25% larger) */}
+        <div className="space-y-1">
+          <MarqueeText
+            text={title}
+            className="font-display font-bold text-2xl sm:text-[26px] text-white tracking-tight"
+          />
+          <MarqueeText text={artist} className="text-base text-white/65" />
+        </div>
+      </div>
+    </div>
+  );
+
+  // Compact Top Header Layout (matches 01:24 - 01:26 of reference video)
+  const compactHeader = (
+    <div className="max-w-4xl w-full mx-auto px-4 pt-1 pb-3 flex items-center justify-between gap-4 shrink-0">
+      <div className="flex items-center gap-3.5 min-w-0 flex-1">
+        <div className="w-12 h-12 rounded-xl overflow-hidden shadow-lg border border-white/15 shrink-0">
+          <ArtworkImage
+            src={artUrl}
+            videoId={currentYtTrack?.video_id}
+            alt={title}
+            iconClassName="w-5 h-5 text-white/70"
+            loading="eager"
+          />
+        </div>
+        <div className="min-w-0 flex-1">
+          <MarqueeText text={title} className="font-display font-bold text-base text-white" />
+          <MarqueeText text={artist} className="text-xs text-white/65" />
+        </div>
+      </div>
+
+      <div className="inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white/[0.1] backdrop-blur-xl border border-white/15 shrink-0">
+        <button
+          onClick={() => togglePlayPause()}
+          aria-label={playback.is_playing ? "Pause" : "Play"}
+          className="w-7 h-7 rounded-full bg-white text-black flex items-center justify-center vx-interactive cursor-pointer"
+        >
+          {playback.is_playing ? (
+            <Pause className="w-3.5 h-3.5 fill-current" />
+          ) : (
+            <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
+          )}
+        </button>
+        <button
+          onClick={() => setPanelTab(panelTab === "queue" ? "lyrics" : "queue")}
+          aria-label="Up Next"
+          title="Up Next"
+          className={`w-7 h-7 rounded-full flex items-center justify-center vx-interactive cursor-pointer ${
+            panelTab === "queue" ? "bg-white text-black" : "text-white/80 hover:bg-white/15"
+          }`}
+        >
+          <ListOrdered className="w-3.5 h-3.5" />
+        </button>
+        <button
+          onClick={toggleLayoutMode}
+          aria-label="Switch to Split Layout"
+          title="Switch to Split Layout"
+          className="w-7 h-7 rounded-full flex items-center justify-center text-white/80 hover:bg-white/15 vx-interactive cursor-pointer"
+        >
+          <Columns2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          onClick={() => setLocalDbOpen(true)}
+          aria-label="LocalLyrics DB"
+          title="LocalLyrics DB"
+          className="w-7 h-7 rounded-full flex items-center justify-center text-white/80 hover:bg-white/15 vx-interactive cursor-pointer"
+        >
+          <FileText className="w-3.5 h-3.5" />
+        </button>
+        <button
+          onClick={() => setSettingsOpen(true)}
+          aria-label="Lyrics Settings"
+          title="Lyrics Settings"
+          className="w-7 h-7 rounded-full flex items-center justify-center text-white/80 hover:bg-white/15 vx-interactive cursor-pointer"
+        >
+          <Settings2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          onClick={toggleOsFullscreen}
+          aria-label="Toggle Monitor Fullscreen"
+          title={osFullscreen ? "Windowed Fullscreen (F11)" : "True Fullscreen (F11)"}
+          className={`w-7 h-7 rounded-full flex items-center justify-center vx-interactive cursor-pointer ${
+            osFullscreen ? "bg-white text-black" : "text-white/80 hover:bg-white/15"
+          }`}
+        >
+          {osFullscreen ? (
+            <Minimize className="w-3.5 h-3.5" />
+          ) : (
+            <Maximize className="w-3.5 h-3.5" />
+          )}
+        </button>
+        <button
+          onClick={() => setImmersiveOpen(false)}
+          aria-label="Exit Cinema View"
+          title="Exit (Esc)"
+          className="w-7 h-7 rounded-full flex items-center justify-center text-white/80 hover:bg-white/20 vx-interactive cursor-pointer"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
       </div>
     </div>
   );
@@ -220,15 +538,51 @@ export const ImmersivePlayerModal: React.FC = () => {
   const stagePanel = (
     <div
       className={`${
-        showCover ? "lg:col-span-7" : "max-w-4xl w-full mx-auto"
-      } h-full min-h-0 overflow-hidden flex flex-col vx-immersive-sheet`}
+        layoutMode === "split" ? "lg:col-span-7" : "max-w-4xl w-full mx-auto flex-1"
+      } relative h-full min-h-0 overflow-hidden flex flex-col vx-immersive-sheet`}
       style={{
         opacity: visible ? 1 : 0,
         transform: visible
           ? "translate3d(0, 0, 0) scale(1)"
-          : "translate3d(0, 30px, 0) scale(0.96)",
+          : "translate3d(0, 26px, 0) scale(0.97)",
       }}
     >
+      {/* Group 2: Lyrics & Layout Floating Pill on Lyrics Side (ONLY appears on mouse movement!) */}
+      {layoutMode === "split" && (
+        <div
+          className={`absolute top-2 right-2 z-20 inline-flex items-center gap-1 px-2 py-1 rounded-full bg-black/45 backdrop-blur-xl border border-white/15 shadow-lg transition-all duration-220 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+            mouseActive
+              ? "opacity-100 translate-y-0 pointer-events-auto"
+              : "opacity-0 -translate-y-1.5 pointer-events-none"
+          }`}
+        >
+          <button
+            onClick={toggleLayoutMode}
+            aria-label="Switch Layout"
+            title="Switch Split / Compact Layout"
+            className="w-7 h-7 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/15 vx-interactive cursor-pointer"
+          >
+            <PanelTop className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => setLocalDbOpen(true)}
+            aria-label="LocalLyrics DB"
+            title="LocalLyrics DB (TTML / LRC)"
+            className="w-7 h-7 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/15 vx-interactive cursor-pointer"
+          >
+            <FileText className="w-3.5 h-3.5" />
+          </button>
+          <button
+            onClick={() => setSettingsOpen(true)}
+            aria-label="Lyrics Settings"
+            title="Lyrics Settings"
+            className="w-7 h-7 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/15 vx-interactive cursor-pointer"
+          >
+            <Settings2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {panelTab === "lyrics" ? (
         <div key="tab-lyrics" className="vx-apple-tab-enter flex-1 min-h-0 flex flex-col">
           <LyricsView
@@ -239,20 +593,25 @@ export const ImmersivePlayerModal: React.FC = () => {
             offsetMs={lyricOffsetMs}
             active={immersiveOpen && panelTab === "lyrics"}
             mode="immersive"
-            fontSize={fontSize}
+            fontSize={appSettings.lyricsFontSize ?? "md"}
             reducedMotion={prefersReduced}
             onSeek={(t) => seek(t)}
           />
         </div>
       ) : panelTab === "queue" ? (
-        <div key="tab-queue" className="vx-apple-tab-enter flex-1 min-h-0 flex flex-col py-4">
+        <div key="tab-queue" className="vx-apple-tab-enter flex-1 min-h-0 flex flex-col py-6 px-2">
           <div className="flex items-center justify-between pb-3">
-            <span className="text-sm font-bold text-white">Up Next ({queue.length})</span>
+            <div>
+              <div className="text-base font-display font-bold text-white">Up Next</div>
+              <div className="text-xs uppercase tracking-wider text-white/45 font-semibold">
+                Autoplay • {queue.length}
+              </div>
+            </div>
             <div className="flex items-center gap-1.5">
               <button
                 onClick={() => refreshSmartUpNext()}
                 title="Match Vibe"
-                className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white cursor-pointer"
+                className="p-2 rounded-full bg-white/10 hover:bg-white/20 text-white vx-interactive cursor-pointer"
               >
                 <Wand2 className="w-3.5 h-3.5" />
               </button>
@@ -260,7 +619,7 @@ export const ImmersivePlayerModal: React.FC = () => {
                 <button
                   onClick={() => clearQueue()}
                   title="Clear Queue"
-                  className="p-2 rounded-full bg-white/10 hover:bg-rose-500/40 text-white cursor-pointer"
+                  className="p-2 rounded-full bg-white/10 hover:bg-rose-500/40 text-white vx-interactive cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
@@ -279,10 +638,13 @@ export const ImmersivePlayerModal: React.FC = () => {
                     if (item.kind === "yt" && item.ytTrack) {
                       openContextMenu(e.clientX, e.clientY, { kind: "yt", track: item.ytTrack });
                     } else if (item.kind === "local" && item.localTrack) {
-                      openContextMenu(e.clientX, e.clientY, { kind: "local", track: item.localTrack });
+                      openContextMenu(e.clientX, e.clientY, {
+                        kind: "local",
+                        track: item.localTrack,
+                      });
                     }
                   }}
-                  className={`group flex items-center gap-3 p-2.5 rounded-2xl transition cursor-pointer ${
+                  className={`group flex items-center gap-3 p-2.5 rounded-2xl vx-interactive cursor-pointer ${
                     active ? "bg-white/15" : "hover:bg-white/10"
                   }`}
                 >
@@ -340,8 +702,13 @@ export const ImmersivePlayerModal: React.FC = () => {
           </div>
         </div>
       ) : (
-        <div key="tab-related" className="vx-apple-tab-enter flex-1 min-h-0 flex flex-col py-4">
-          <div className="pb-3 text-sm font-bold text-white">Related ({relatedTracks.length})</div>
+        <div
+          key="tab-related"
+          className="vx-apple-tab-enter flex-1 min-h-0 flex flex-col py-6 px-2"
+        >
+          <div className="pb-3 text-base font-display font-bold text-white">
+            Related ({relatedTracks.length})
+          </div>
           <div className="flex-1 min-h-0 overflow-y-auto vx-scroll space-y-1 pr-1">
             {relatedLoading ? (
               <TrackListSkeleton rows={6} compact />
@@ -354,7 +721,7 @@ export const ImmersivePlayerModal: React.FC = () => {
                     e.preventDefault();
                     openContextMenu(e.clientX, e.clientY, { kind: "yt", track: rt });
                   }}
-                  className="group flex items-center gap-3 p-2.5 rounded-2xl hover:bg-white/10 transition cursor-pointer"
+                  className="group flex items-center gap-3 p-2.5 rounded-2xl hover:bg-white/10 vx-interactive cursor-pointer"
                 >
                   <div className="w-10 h-10 rounded-lg overflow-hidden bg-white/10 shrink-0">
                     <ArtworkImage
@@ -373,7 +740,8 @@ export const ImmersivePlayerModal: React.FC = () => {
                       e.stopPropagation();
                       addYtToQueue(rt);
                     }}
-                    className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                    aria-label={`Add ${rt.title} to Queue`}
+                    className="p-2 rounded-lg bg-white/10 hover:bg-white/20 text-white opacity-0 group-hover:opacity-100 vx-interactive cursor-pointer"
                     title="Add to Queue"
                   >
                     <ListPlus className="w-4 h-4" />
@@ -388,32 +756,38 @@ export const ImmersivePlayerModal: React.FC = () => {
   );
 
   return (
-    <div
+    <Modal
+      open={immersiveOpen}
+      keepMounted={mounted}
+      onClose={() => setImmersiveOpen(false)}
+      title={`Cinema View — ${title}`}
+      backdropClassName={null}
+      initialFocus="panel"
+      onPanelMouseMove={handleStageMouseMove}
       className={`fixed inset-0 z-50 bg-[#07070c] flex flex-col overflow-hidden vx-immersive-backdrop ${
         visible ? "pointer-events-auto" : "pointer-events-none"
       }`}
-      style={{
+      panelStyle={{
         opacity: visible ? 1 : 0,
-        transform: visible ? "translate3d(0, 0, 0) scale(1)" : "translate3d(0, 18px, 0) scale(0.985)",
+        transform: visible
+          ? "translate3d(0, 0, 0) scale(1)"
+          : "translate3d(0, 14px, 0) scale(0.985)",
       }}
     >
-      {/* Apple Music Full-Bleed Rich Blurred Artwork Mesh Background */}
-      {artUrl ? (
-        <div
-          className="absolute inset-0 bg-cover bg-center blur-[110px] saturate-150 opacity-55 vx-mesh-bg pointer-events-none"
-          style={{ backgroundImage: `url(${artUrl})` }}
-        />
-      ) : null}
-      <div
-        className="absolute inset-0 opacity-35 vx-mesh-bg pointer-events-none"
-        style={{
-          background:
-            "radial-gradient(circle at 22% 30%, var(--vx-accent), transparent 55%), radial-gradient(circle at 76% 70%, var(--vx-accent-2), transparent 55%)",
-        }}
+      {/* Dynamic Lyrics Background (Spicy Kawarp / AMLL WebGL) */}
+      <AmllBackground
+        imageUrl={artUrl}
+        mode={bgMode}
+        engine={bgEngine}
+        blurPx={bgBlur}
+        active={immersiveOpen}
+        playing={playback.is_playing}
+        hasLyric={!!lyrics && lyrics.lines.length > 0}
+        reducedMotion={prefersReduced}
+        maxFps={maxFps}
       />
-      <div className="absolute inset-0 bg-black/48 pointer-events-none" />
 
-      {/* Top Draggable Bar: Centered Floating Pill Toolbar + Top-Right Window Navigation Buttons */}
+      {/* Slim Invisible Top Drag Strip + Window Nav Buttons */}
       <div
         onMouseDown={(e) => {
           if (e.button !== 0 || e.detail >= 2) return;
@@ -425,320 +799,52 @@ export const ImmersivePlayerModal: React.FC = () => {
           if ((e.target as HTMLElement | null)?.closest("button, input, a")) return;
           handleMaximize();
         }}
-        className="relative z-30 h-14 px-4 flex items-center justify-between shrink-0 select-none cursor-grab active:cursor-grabbing"
+        className="group/topbar relative z-30 h-10 px-3 flex items-center justify-end shrink-0 select-none cursor-grab active:cursor-grabbing"
       >
-        <div className="w-24 shrink-0" />
-
-        {/* Centered Floating Glass Pill Toolbar */}
-        <div
-          className="relative inline-flex items-center gap-1 px-2 py-1 rounded-full bg-white/[0.11] backdrop-blur-2xl border border-white/15 shadow-2xl vx-immersive-pill"
-          style={{
-            opacity: visible ? 1 : 0,
-            transform: visible ? "translate3d(0, 0, 0) scale(1)" : "translate3d(0, -14px, 0) scale(0.94)",
-          }}
-        >
-          <button
-            onClick={() => setPanelTab("lyrics")}
-            aria-label="Lyrics"
-            title="Lyrics"
-            className={`w-9 h-8 rounded-full flex items-center justify-center transition cursor-pointer ${
-              panelTab === "lyrics"
-                ? "bg-white text-black shadow"
-                : "text-white/75 hover:text-white hover:bg-white/10"
-            }`}
-          >
-            <Mic2 className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => setPanelTab("queue")}
-            aria-label="Up Next"
-            title={`Up Next (${queue.length})`}
-            className={`w-9 h-8 rounded-full flex items-center justify-center transition cursor-pointer ${
-              panelTab === "queue"
-                ? "bg-white text-black shadow"
-                : "text-white/75 hover:text-white hover:bg-white/10"
-            }`}
-          >
-            <ListOrdered className="w-4 h-4" />
-          </button>
-          <button
-            onClick={() => setPanelTab("related")}
-            aria-label="Related"
-            title={`Related (${relatedTracks.length})`}
-            className={`w-9 h-8 rounded-full flex items-center justify-center transition cursor-pointer ${
-              panelTab === "related"
-                ? "bg-white text-black shadow"
-                : "text-white/75 hover:text-white hover:bg-white/10"
-            }`}
-          >
-            <Compass className="w-4 h-4" />
-          </button>
-
-          <div className="w-px h-4 bg-white/15 mx-0.5" />
-
-          <button
-            onClick={() => setLyricsSettingsOpen((v) => !v)}
-            aria-label="Lyrics & Layout Settings"
-            title="Layout, Font Size & Sync"
-            className={`w-9 h-8 rounded-full flex items-center justify-center transition cursor-pointer ${
-              lyricsSettingsOpen
-                ? "bg-white/25 text-white"
-                : "text-white/75 hover:text-white hover:bg-white/10"
-            }`}
-          >
-            <Settings2 className="w-4 h-4" />
-          </button>
-
-          <button
-            onClick={() => setImmersiveOpen(false)}
-            aria-label="Exit Full Lyrics"
-            title="Back (Esc)"
-            className="w-9 h-8 rounded-full flex items-center justify-center text-white/75 hover:text-white hover:bg-white/15 transition cursor-pointer"
-          >
-            <X className="w-4 h-4" />
-          </button>
-
-          {/* Popover: Cover Layout (Left / Right / Hide), Font Size, Sync Offset & Sources */}
-          {lyricsSettingsOpen && (
-            <div className="absolute top-12 right-0 z-50 w-76 rounded-2xl bg-[#10121b]/95 backdrop-blur-2xl border border-white/15 shadow-2xl p-3.5 space-y-3 text-left">
-              {/* Cover Panel Position / Hide */}
-              <div className="space-y-1.5">
-                <div className="text-[11px] font-semibold text-white/70">Cover & Controls</div>
-                <div className="grid grid-cols-3 gap-1">
-                  {(
-                    [
-                      ["left", "Left"],
-                      ["right", "Right"],
-                      ["hide", "Hidden"],
-                    ] as const
-                  ).map(([opt, label]) => {
-                    const active =
-                      (opt === "hide" && !showCover) ||
-                      (opt !== "hide" && showCover && coverSide === opt);
-                    return (
-                      <button
-                        key={opt}
-                        onClick={() => {
-                          if (opt === "hide") {
-                            updateAppSettings({ immersiveShowCover: false });
-                          } else {
-                            updateAppSettings({
-                              immersiveShowCover: true,
-                              immersiveCoverSide: opt,
-                            });
-                          }
-                        }}
-                        className={`py-1.5 rounded-lg text-[11px] font-semibold transition cursor-pointer ${
-                          active
-                            ? "bg-white text-black"
-                            : "bg-white/10 text-white/75 hover:bg-white/20"
-                        }`}
-                      >
-                        {label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Lyrics Font Size */}
-              <div className="space-y-1.5 pt-2 border-t border-white/10">
-                <div className="text-[11px] font-semibold text-white/70">Lyrics Font Size</div>
-                <div className="grid grid-cols-4 gap-1">
-                  {(
-                    [
-                      ["sm", "S"],
-                      ["md", "M"],
-                      ["lg", "L"],
-                      ["xl", "XL"],
-                    ] as const
-                  ).map(([sz, label]) => (
-                    <button
-                      key={sz}
-                      onClick={() => updateAppSettings({ lyricsFontSize: sz })}
-                      className={`py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
-                        fontSize === sz
-                          ? "bg-white text-black"
-                          : "bg-white/10 text-white/75 hover:bg-white/20"
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Vocal Sync Offset */}
-              <div className="flex items-center justify-between pt-2 border-t border-white/10">
-                <span className="text-[11px] font-semibold text-white/70">Vocal Sync</span>
-                <div className="flex items-center gap-1 text-[11px] font-mono-tech">
-                  <button
-                    onClick={() => setLyricOffsetMs(lyricOffsetMs - 100)}
-                    className="p-1 rounded-md bg-white/10 hover:bg-white/20 text-white cursor-pointer"
-                  >
-                    <Minus className="w-3 h-3" />
-                  </button>
-                  <button
-                    onClick={() => setLyricOffsetMs(0)}
-                    className="w-14 text-center text-white hover:text-sky-300 cursor-pointer"
-                  >
-                    {lyricOffsetMs >= 0 ? `+${lyricOffsetMs}` : lyricOffsetMs}ms
-                  </button>
-                  <button
-                    onClick={() => setLyricOffsetMs(lyricOffsetMs + 100)}
-                    className="p-1 rounded-md bg-white/10 hover:bg-white/20 text-white cursor-pointer"
-                  >
-                    <Plus className="w-3 h-3" />
-                  </button>
-                </div>
-              </div>
-
-              {/* Sources (Priority: Syllable > Word > Line > Unsynced) */}
-              {lyricsCandidates.length > 0 && (
-                <div className="space-y-1.5 pt-2 border-t border-white/10">
-                  <div className="text-[11px] font-semibold text-white/70">
-                    Sync Priority: Syllable → Word → Line
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {lyricsCandidates.map((cand) => (
-                      <button
-                        key={cand.id}
-                        onClick={() => selectLyricsCandidate(cand.id)}
-                        className={`px-2.5 py-1 rounded-full text-[10px] font-semibold transition cursor-pointer ${
-                          lyrics?.id === cand.id
-                            ? "bg-white text-black"
-                            : "bg-white/10 text-zinc-200 hover:bg-white/20"
-                        }`}
-                      >
-                        {cand.source}
-                        {cand.sync_type ? ` (${cand.sync_type})` : ""}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="flex items-center gap-2 pt-2 border-t border-white/10">
-                <button
-                  onClick={() => refetchLyrics()}
-                  disabled={lyricsLoading}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] text-white cursor-pointer"
-                >
-                  <RefreshCw className={`w-3 h-3 ${lyricsLoading ? "animate-spin" : ""}`} />
-                  Refetch
-                </button>
-                <button
-                  onClick={() => manualLyricsInputRef.current?.click()}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-[11px] text-white cursor-pointer"
-                >
-                  <Upload className="w-3 h-3" />
-                  Import .lrc
-                </button>
-                <input
-                  ref={manualLyricsInputRef}
-                  type="file"
-                  accept=".lrc,.ttml,.xml,.txt"
-                  onChange={handleManualLyricsFile}
-                  className="hidden"
-                />
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Top-Right Windows Navigation Controls */}
-        <div className="flex items-center justify-end w-24 shrink-0">
+        {/* Top-Right Window Nav: Hidden by default, smoothly revealed on hover */}
+        <div className="flex items-center opacity-0 group-hover/topbar:opacity-100 hover:opacity-100 transition-opacity duration-200">
           <button
             onClick={handleMinimize}
             aria-label="Minimize"
-            className="w-8 h-8 flex items-center justify-center rounded-md text-white/70 hover:text-white hover:bg-white/15 transition cursor-pointer"
+            className="w-8 h-8 flex items-center justify-center rounded-md text-white/65 hover:text-white hover:bg-white/15 vx-interactive cursor-pointer"
           >
             <Minus className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={handleMaximize}
             aria-label="Maximize"
-            className="w-8 h-8 flex items-center justify-center rounded-md text-white/70 hover:text-white hover:bg-white/15 transition cursor-pointer"
+            className="w-8 h-8 flex items-center justify-center rounded-md text-white/65 hover:text-white hover:bg-white/15 vx-interactive cursor-pointer"
           >
             <Square className="w-3 h-3" />
           </button>
           <button
             onClick={handleCloseWindow}
             aria-label="Close App"
-            className="w-8 h-8 flex items-center justify-center rounded-md text-white/70 hover:text-white hover:bg-rose-500/85 transition cursor-pointer"
+            className="w-8 h-8 flex items-center justify-center rounded-md text-white/65 hover:text-white hover:bg-rose-500/85 vx-interactive cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
       </div>
 
-      {/* Main Content Stage: Split (Cover Left or Right) OR Full-Width when Cover Hidden */}
+      {/* Compact Top Header when in Compact Layout */}
+      {layoutMode === "compact" && <div className="relative z-20">{compactHeader}</div>}
+
+      {/* Main Content Stage */}
       <div
-        className={`relative z-10 flex-1 min-h-0 overflow-hidden px-6 sm:px-10 py-2 ${
-          showCover ? "grid grid-cols-1 lg:grid-cols-12 gap-8 items-center" : "flex flex-col"
+        className={`relative z-10 flex-1 min-h-0 overflow-hidden px-6 sm:px-12 pb-6 ${
+          layoutMode === "split"
+            ? "grid grid-cols-1 lg:grid-cols-12 gap-8 items-center"
+            : "flex flex-col"
         }`}
       >
-        {showCover && coverSide === "left" && coverPanel}
+        {layoutMode === "split" && coverCard}
         {stagePanel}
-        {showCover && coverSide === "right" && coverPanel}
       </div>
 
-      {/* Compact Bottom Transport Dock ONLY when Cover Panel is Hidden */}
-      {!showCover && (
-        <div className="relative z-20 px-6 py-3 border-t border-white/[0.08] bg-black/35 backdrop-blur-xl shrink-0">
-          <div className="max-w-5xl mx-auto flex items-center justify-between gap-6">
-            <div className="flex items-center gap-3 w-56 min-w-0">
-              <div className="w-10 h-10 rounded-lg overflow-hidden shrink-0 border border-white/15">
-                <ArtworkImage src={artUrl} videoId={currentYtTrack?.video_id} alt={title} />
-              </div>
-              <div className="min-w-0">
-                <div className="text-xs font-semibold text-white truncate">{title}</div>
-                <div className="text-[11px] text-white/60 truncate">{artist}</div>
-              </div>
-            </div>
-            <div className="flex-1 max-w-lg flex flex-col items-center gap-1">
-              <div className="flex items-center gap-5">
-                <button
-                  onClick={() => prevTrack()}
-                  className="p-1 text-white/80 hover:text-white cursor-pointer"
-                >
-                  <SkipBack className="w-4 h-4 fill-current" />
-                </button>
-                <button
-                  onClick={() => togglePlayPause()}
-                  className="w-8 h-8 rounded-full bg-white text-black flex items-center justify-center cursor-pointer"
-                >
-                  {playback.is_playing ? (
-                    <Pause className="w-4 h-4 fill-current" />
-                  ) : (
-                    <Play className="w-4 h-4 fill-current ml-0.5" />
-                  )}
-                </button>
-                <button
-                  onClick={() => nextTrack()}
-                  className="p-1 text-white/80 hover:text-white cursor-pointer"
-                >
-                  <SkipForward className="w-4 h-4 fill-current" />
-                </button>
-              </div>
-              <div className="w-full flex items-center gap-2 text-[10px] font-mono-tech text-white/55">
-                <span>{formatTime(playback.position_secs)}</span>
-                <input
-                  type="range"
-                  min={0}
-                  max={playback.duration_secs || 1}
-                  step={0.1}
-                  value={playback.position_secs}
-                  onChange={(e) => seek(parseFloat(e.target.value))}
-                  className="flex-1 h-1 vx-slider"
-                />
-                <span>{formatTime(playback.duration_secs)}</span>
-              </div>
-            </div>
-            <div className="w-20 hidden sm:block" />
-          </div>
-        </div>
-      )}
-    </div>
+      {/* Floating Frosted Lyrics Settings & LocalLyrics DB Modals */}
+      <LyricsSettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <LocalLyricsModal open={localDbOpen} onClose={() => setLocalDbOpen(false)} />
+    </Modal>
   );
 };

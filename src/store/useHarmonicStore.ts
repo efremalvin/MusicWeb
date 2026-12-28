@@ -64,6 +64,27 @@ const DEFAULT_APP_SETTINGS: AppSettings = {
   reduceMotion: false,
   closeToTray: false,
   language: "en",
+  immersiveShowCover: true,
+  immersiveCoverSide: "left",
+  immersiveLayoutMode: "split",
+  lyricsFontSize: "md",
+  lyricsSizePct: 100,
+  lyricsVisualStyle: "spring",
+  lyricsFadePast: false,
+  lyricsIncreasedSpacing: false,
+  lyricsBgPopOut: true,
+  lyricsBackgroundMode: "dynamic",
+  lyricsBackgroundEngine: "spicy",
+  lyricsBackgroundBlur: 48,
+  railAnimatedBackground: false,
+  lyricsGlobalOffsetMs: 0,
+  lyricsSeekCompensation: true,
+  lyricsSmoothScroll: true,
+  lyricsEarlyScroll: true,
+  lyricsEarlyScrollMs: 250,
+  lyricsUseSystemFont: false,
+  lyricsLimitFps: false,
+  lyricsMaxFps: 140,
 };
 
 const loadLocalJson = <T,>(key: string, fallback: T): T => {
@@ -89,6 +110,7 @@ const DEFAULT_BRIDGE_CONFIG: LosslessBridgeConfig = {
   base_url: "",
   username: "",
   password: "",
+  has_password: false,
   custom_endpoint_template: "",
   stream_quality: "flac24_96",
   download_dir: "",
@@ -135,7 +157,7 @@ export interface ContextMenuState {
   target: ContextMenuTarget;
 }
 
-interface VoxtronaStore {
+interface HarmonicStore {
   initialized: boolean;
   activeTab: NavTab;
   ytQuery: string;
@@ -358,6 +380,43 @@ let lastRecordedTrackId: string | null = null;
 let listenersBound = false;
 let consecutiveStreamFailures = 0;
 let lastTrackStartAt = 0;
+let coldStartProbedKey: string | null = null;
+let autoReplenishedForId: string | null = null;
+let lastNonLyricsTab: NavTab = "discover";
+let retriedPrematureId: string | null = null;
+let resolveRetriedId: string | null = null;
+let seekDebounceTimer: number | null = null;
+
+const fetchRelevantFallbackTracks = async (
+  videoId: string,
+  title: string,
+  artist: string
+): Promise<YtTrack[]> => {
+  try {
+    const radio = await api.ytWatchNext(videoId);
+    if (radio.length >= 3) return radio;
+    const cleanArtist = artist.split(/[,&]|feat\.|ft\./i)[0]?.trim() || "";
+    const query = cleanArtist ? `${cleanArtist} songs` : `${title} similar songs`;
+    const searched = await api.ytSearch(query, "songs");
+    const seen = new Set<string>([videoId, ...radio.map((r) => r.video_id)]);
+    const merged = [...radio];
+    for (const s of searched) {
+      if (!seen.has(s.video_id)) {
+        seen.add(s.video_id);
+        merged.push(s);
+      }
+    }
+    return merged;
+  } catch {
+    try {
+      const cleanArtist = artist.split(/[,&]|feat\.|ft\./i)[0]?.trim() || title;
+      const searched = await api.ytSearch(cleanArtist, "songs");
+      return searched.filter((s) => s.video_id !== videoId);
+    } catch {
+      return [];
+    }
+  }
+};
 
 const localToQueueItem = (t: Track): UnifiedQueueItem => ({
   kind: "local",
@@ -381,7 +440,7 @@ const ytToQueueItem = (t: YtTrack): UnifiedQueueItem => ({
   ytTrack: t,
 });
 
-export const useVoxtronaStore = create<VoxtronaStore>((set, get) => ({
+export const useHarmonicStore = create<HarmonicStore>((set, get) => ({
   initialized: false,
   activeTab: "discover",
   ytQuery: "",
@@ -463,13 +522,34 @@ export const useVoxtronaStore = create<VoxtronaStore>((set, get) => ({
     }, 3800);
   },
 
-  setActiveTab: (tab) => set({ activeTab: tab }),
+  // Mutually-exclusive Single-Lyrics Rule: max 1 lyrics surface visible at a time
+  setActiveTab: (tab) => {
+    if (tab !== "lyrics") {
+      lastNonLyricsTab = tab;
+      set({ activeTab: tab });
+    } else {
+      set((s) => ({
+        activeTab: "lyrics",
+        rightPanelTab: s.rightPanelTab === "lyrics" ? "queue" : s.rightPanelTab,
+      }));
+    }
+  },
   setYtQuery: (q) => set({ ytQuery: q }),
   setLibraryFilter: (q) => set({ libraryFilter: q }),
   setImmersiveOpen: (open) => set({ immersiveOpen: open }),
   setSignalPathOpen: (open) => set({ signalPathOpen: open }),
-  setRightPanelOpen: (open) => set({ rightPanelOpen: open }),
-  setRightPanelTab: (tab) => set({ rightPanelTab: tab }),
+  setRightPanelOpen: (open) =>
+    set((s) => ({
+      rightPanelOpen: open,
+      activeTab: open && s.rightPanelTab === "lyrics" && s.activeTab === "lyrics"
+        ? lastNonLyricsTab
+        : s.activeTab,
+    })),
+  setRightPanelTab: (tab) =>
+    set((s) => ({
+      rightPanelTab: tab,
+      activeTab: tab === "lyrics" && s.activeTab === "lyrics" ? lastNonLyricsTab : s.activeTab,
+    })),
   setVisualizerStyle: (style) => set({ visualizerStyle: style }),
   setLyricOffsetMs: (ms) => {
     set({ lyricOffsetMs: ms });
@@ -517,7 +597,7 @@ export const useVoxtronaStore = create<VoxtronaStore>((set, get) => ({
         visualizerStyle: startTheme.visualizer,
         toolStatus: {
           ytdlp_ready: true,
-          ytdlp_path: "%APPDATA%\\VoxtronaDesktop\\bin\\yt-dlp.exe",
+          ytdlp_path: "%APPDATA%\\HarmonicDesktop\\bin\\yt-dlp.exe",
           ffmpeg_ready: true,
           ffmpeg_soxr: true,
         },
@@ -665,13 +745,44 @@ export const useVoxtronaStore = create<VoxtronaStore>((set, get) => ({
       if (!listenersBound) {
         listenersBound = true;
 
-        listen<TelemetryEvent>("voxtrona:telemetry", (ev) => {
+        listen<TelemetryEvent>("harmonic:telemetry", (ev) => {
           liveTelemetry.current = ev.payload;
         });
 
-        listen<PlaybackStateEvent>("voxtrona:playback-state", (ev) => {
+        listen<PlaybackStateEvent>("harmonic:playback-state", (ev) => {
           const prev = get().playback;
           set({ playback: ev.payload });
+
+          // Self-healing UI sync: if Rust audio engine moved to a different track_id in queue,
+          // immediately sync currentTrack / currentYtTrack / queueIndex + lyrics!
+          const engineTrackId = ev.payload.track_id;
+          const curState = get();
+          const displayedId =
+            curState.currentTrack?.id ?? curState.currentYtTrack?.video_id ?? null;
+          if (
+            engineTrackId &&
+            !curState.ytResolvingId &&
+            engineTrackId !== displayedId
+          ) {
+            const matchIdx = curState.queue.findIndex((q) => q.id === engineTrackId);
+            if (matchIdx >= 0) {
+              const item = curState.queue[matchIdx];
+              lastRecordedTrackId = null;
+              set({
+                queueIndex: matchIdx,
+                currentTrack: item.localTrack ?? null,
+                currentYtTrack: item.ytTrack ?? null,
+              });
+              curState.fetchLyricsForCurrent(
+                item.localTrack?.path ?? (item.kind === "yt" ? `ytmusic://${item.id}` : ""),
+                item.title,
+                item.artist,
+                item.album,
+                item.duration_secs,
+                item.id
+              );
+            }
+          }
 
           const curLocal = get().currentTrack;
           if (
@@ -689,9 +800,70 @@ export const useVoxtronaStore = create<VoxtronaStore>((set, get) => ({
           if (ev.payload.notice && ev.payload.notice !== prev.notice) {
             get().showToast(ev.payload.notice);
           }
+
+          // Smart Queue Auto-Replenishment & Data-Saver-Safe Cold-Start Pre-Resolve
+          if (ev.payload.is_playing && ev.payload.duration_secs > 15) {
+            const st = get();
+            const remainingSecs = ev.payload.duration_secs - ev.payload.position_secs;
+            const curYt = st.currentYtTrack;
+
+            // 1) Auto-replenish relevant queue when <= 2 tracks remain ahead (with artist/title fallback!)
+            if (
+              curYt &&
+              !st.shuffle &&
+              st.queue.length - 1 - st.queueIndex <= 2 &&
+              autoReplenishedForId !== curYt.video_id
+            ) {
+              autoReplenishedForId = curYt.video_id;
+              fetchRelevantFallbackTracks(curYt.video_id, curYt.title, curYt.artist)
+                .then((radioTracks) => {
+                  const latest = get();
+                  if (latest.currentYtTrack?.video_id !== curYt.video_id) return;
+                  const existing = new Set(latest.queue.map((q) => q.id));
+                  const additions = radioTracks
+                    .filter((r) => !existing.has(r.video_id))
+                    .slice(0, 15)
+                    .map(ytToQueueItem);
+                  if (additions.length > 0) {
+                    set((s) => ({ queue: [...s.queue, ...additions] }));
+                  }
+                })
+                .catch(() => {});
+            }
+
+            // 2) Metadata-only Cold-Start Probe for the next YT track (0 audio bytes downloaded)
+            //    In Data Saver mode, wait until 12s before end so early skips use zero extra metadata.
+            const leadSecs = st.bridgeConfig.stream_quality === "data_saver" ? 12 : 25;
+            const nextIdx = st.queueIndex + 1;
+            const nextItem =
+              !st.shuffle && st.repeatMode !== "one" && nextIdx < st.queue.length
+                ? st.queue[nextIdx]
+                : null;
+
+            if (nextItem && nextItem.kind === "yt" && remainingSecs <= leadSecs && remainingSecs > 1.5) {
+              const probeKey = `${curYt?.video_id ?? st.currentTrack?.id ?? ""}->${nextItem.id}`;
+              if (coldStartProbedKey !== probeKey) {
+                coldStartProbedKey = probeKey;
+                api
+                  .ytColdStartProbe(nextItem.id, nextItem.title, nextItem.artist)
+                  .catch(() => {
+                    // Unplayable/blocked next track detected during cold start -> remove cleanly
+                    const latest = get();
+                    const dropIdx = latest.queue.findIndex(
+                      (q, i) => i > latest.queueIndex && q.id === nextItem.id
+                    );
+                    if (dropIdx > latest.queueIndex) {
+                      const filtered = latest.queue.filter((_, i) => i !== dropIdx);
+                      set({ queue: filtered });
+                      coldStartProbedKey = null; // Allow immediate probe of the next candidate
+                    }
+                  });
+              }
+            }
+          }
         });
 
-        listen<string>("voxtrona:track-promoted", (ev) => {
+        listen<string>("harmonic:track-promoted", (ev) => {
           const promotedId = ev.payload;
           const st = get();
           const idx = st.queue.findIndex((item) => item.id === promotedId);
@@ -718,14 +890,30 @@ export const useVoxtronaStore = create<VoxtronaStore>((set, get) => ({
           }
         });
 
-        listen<string | null>("voxtrona:track-ended", (ev) => {
+        listen<string | null>("harmonic:track-ended", (ev) => {
           const st = get();
           // Guard against stale EOF events when switching tracks or resolving a new stream
           if (st.ytResolvingId) return;
-          if (Date.now() - lastTrackStartAt < 2500) return;
           const endedId = ev.payload;
           const activeId = st.currentTrack?.id ?? st.currentYtTrack?.video_id ?? null;
           if (endedId && activeId && endedId !== activeId) return;
+
+          // If a YT stream ended prematurely (< 4s into a > 20s track — e.g. expired CDN URL),
+          // invalidate cache & auto-retry ONCE instead of getting stuck silent or skipping!
+          const curYt = st.currentYtTrack;
+          if (
+            curYt &&
+            st.playback.position_secs < 4.0 &&
+            (st.playback.duration_secs > 20 || curYt.duration_secs > 20) &&
+            retriedPrematureId !== curYt.video_id
+          ) {
+            retriedPrematureId = curYt.video_id;
+            api.invalidateYtCache(curYt.video_id).catch(() => {});
+            st.playYtTrack(curYt, undefined, false);
+            return;
+          }
+
+          if (Date.now() - lastTrackStartAt < 2500) return;
 
           if (st.repeatMode === "one" && st.queueIndex >= 0) {
             st.playQueueIndex(st.queueIndex);
@@ -734,7 +922,7 @@ export const useVoxtronaStore = create<VoxtronaStore>((set, get) => ({
           }
         });
 
-        listen<string>("voxtrona:media-key", (ev) => {
+        listen<string>("harmonic:media-key", (ev) => {
           const st = get();
           switch (ev.payload) {
             case "play":
@@ -759,7 +947,7 @@ export const useVoxtronaStore = create<VoxtronaStore>((set, get) => ({
         });
       }
     } catch (e) {
-      console.error("Voxtrona init error:", e);
+      console.error("Harmonic init error:", e);
       set({ initialized: true });
     }
   },
@@ -906,6 +1094,9 @@ export const useVoxtronaStore = create<VoxtronaStore>((set, get) => ({
       currentYtTrack: track,
       currentRadio: null,
       lyricOffsetMs: 0,
+      lyrics: null,
+      lyricsLoading: true,
+      relatedTracks: [],
     });
 
     const baseQueue: UnifiedQueueItem[] =
@@ -931,7 +1122,7 @@ export const useVoxtronaStore = create<VoxtronaStore>((set, get) => ({
         track.album,
         track.duration_secs
       );
-      consecutiveStreamFailures = 0;
+      consecutiveStreamFailures = 0;resolveRetriedId = null;
       set({ lastResolvedStream: resolved, ytResolvingId: null });
       get().showToast(resolved.quality_label);
       get().loadHistoryAndFavorites();
@@ -945,13 +1136,13 @@ export const useVoxtronaStore = create<VoxtronaStore>((set, get) => ({
       );
 
       if (autoRadio) {
-        api
-          .ytWatchNext(track.video_id)
+        fetchRelevantFallbackTracks(track.video_id, track.title, track.artist)
           .then((radioTracks) => {
             if (radioTracks.length > 0 && get().currentYtTrack?.video_id === track.video_id) {
               const existingIds = new Set(get().queue.map((q) => q.id));
               const additions = radioTracks
                 .filter((r) => !existingIds.has(r.video_id))
+                .slice(0, 18)
                 .map(ytToQueueItem);
               if (additions.length > 0) {
                 set((s) => ({ queue: [...s.queue, ...additions] }));
@@ -968,6 +1159,16 @@ export const useVoxtronaStore = create<VoxtronaStore>((set, get) => ({
     } catch (e) {
       set({ ytResolvingId: null });
       api.invalidateYtCache(track.video_id).catch(() => {});
+      if (resolveRetriedId !== track.video_id) {
+        resolveRetriedId = track.video_id;
+        get().showToast("Gagal memuat, mencoba ulang...");
+        await new Promise((r) => window.setTimeout(r, 400));
+        if (get().currentYtTrack?.video_id === track.video_id) {
+          return get().playYtTrack(track, listContext, autoRadio);
+        }
+        return;
+      }
+      resolveRetriedId = null;
       consecutiveStreamFailures += 1;
       const st = get();
       if (consecutiveStreamFailures <= 2 && st.queue.length > 1 && st.queueIndex + 1 < st.queue.length) {
@@ -1012,10 +1213,12 @@ export const useVoxtronaStore = create<VoxtronaStore>((set, get) => ({
 
   updateBridgeConfig: async (patch) => {
     const next = { ...get().bridgeConfig, ...patch };
-    set({ bridgeConfig: next });
     if (isTauriEnv()) {
-      await api.setLosslessBridgeConfig(next);
+      const saved = await api.setLosslessBridgeConfig(next);
+      set({ bridgeConfig: saved });
       get().showToast("Saved Lossless Streaming & Bridge configuration");
+    } else {
+      set({ bridgeConfig: { ...next, password: "", has_password: Boolean(next.password || next.has_password) } });
     }
   },
 
@@ -1354,7 +1557,7 @@ export const useVoxtronaStore = create<VoxtronaStore>((set, get) => ({
             yt.album,
             yt.duration_secs
           );
-          consecutiveStreamFailures = 0;
+          consecutiveStreamFailures = 0;resolveRetriedId = null;
           set({ lastResolvedStream: resolved, ytResolvingId: null });
           get().fetchLyricsForCurrent(
             `ytmusic://${yt.video_id}`,
@@ -1447,7 +1650,18 @@ export const useVoxtronaStore = create<VoxtronaStore>((set, get) => ({
   },
 
   seek: async (secs) => {
-    if (isTauriEnv()) await api.seek(secs);
+    const clamped = Math.max(0, secs);
+    // Optimistically update playback.position_secs immediately so lyrics snap on frame 0
+    set((s) => ({ playback: { ...s.playback, position_secs: clamped } }));
+    if (!isTauriEnv()) return;
+    // Debounce rapid scrubber drags (90ms) so FFmpeg never spawns back-to-back processes or stalls
+    if (seekDebounceTimer !== null) {
+      window.clearTimeout(seekDebounceTimer);
+    }
+    seekDebounceTimer = window.setTimeout(() => {
+      seekDebounceTimer = null;
+      api.seek(clamped).catch(() => {});
+    }, 90);
   },
 
   setVolume: async (vol) => {

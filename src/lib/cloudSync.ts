@@ -1,5 +1,5 @@
 import { api, artworkToUrl, isTauriEnv } from "./api";
-import { useVoxtronaStore } from "../store/useVoxtronaStore";
+import { useHarmonicStore } from "../store/useHarmonicStore";
 import { DspConfig, RadioStation, YtTrack } from "../types";
 
 const STORAGE_KEY = "vx_cloud_sync_v1";
@@ -43,7 +43,7 @@ export interface CloudSyncState {
 
 const DEFAULT_CONFIG: CloudSyncConfig = {
   relayUrl: "http://localhost:8787",
-  desktopName: "Voxtrona Studio PC",
+  desktopName: "Harmonic Studio PC",
   roomId: "",
   desktopToken: "",
   enabled: false,
@@ -83,7 +83,7 @@ function toWsUrl(httpUrl: string): string {
 
 type Listener = (state: CloudSyncState) => void;
 
-class VoxtronaCloudSyncService {
+class HarmonicCloudSyncService {
   private state: CloudSyncState = {
     config: loadConfig(),
     wsStatus: "disconnected",
@@ -170,7 +170,7 @@ class VoxtronaCloudSyncService {
       body: JSON.stringify({
         room_id: this.state.config.roomId || undefined,
         desktop_token: this.state.config.desktopToken || undefined,
-        desktop_name: this.state.config.desktopName || "Voxtrona Studio PC",
+        desktop_name: this.state.config.desktopName || "Harmonic Studio PC",
       }),
     });
 
@@ -206,7 +206,7 @@ class VoxtronaCloudSyncService {
       room_id: data.room_id,
       pair_code: data.pair_code,
       expires_at: data.expires_at,
-      qr_payload: `voxtrona://pair?${params.toString()}`,
+      qr_payload: `harmonic://pair?${params.toString()}`,
     };
 
     this.emit({ pairing: session, lastError: null });
@@ -247,7 +247,7 @@ class VoxtronaCloudSyncService {
         };
 
         if (msg.type === "device_paired") {
-          useVoxtronaStore.getState().showToast("Mobile device paired via QR!");
+          useHarmonicStore.getState().showToast("Mobile device paired via QR!");
           this.emit({ pairing: null });
           this.refreshDevices().catch(() => {});
           this.broadcastDesktopState(true);
@@ -326,7 +326,7 @@ class VoxtronaCloudSyncService {
     if (!relayUrl || !roomId || !desktopToken) return;
     const resp = await fetch(`${relayUrl}/api/devices`, {
       headers: {
-        "x-voxtrona-room": roomId,
+        "x-harmonic-room": roomId,
         Authorization: `Bearer ${desktopToken}`,
       },
     });
@@ -341,7 +341,7 @@ class VoxtronaCloudSyncService {
     const resp = await fetch(`${relayUrl}/api/devices/${encodeURIComponent(deviceId)}`, {
       method: "DELETE",
       headers: {
-        "x-voxtrona-room": roomId,
+        "x-harmonic-room": roomId,
         Authorization: `Bearer ${desktopToken}`,
       },
     });
@@ -349,18 +349,18 @@ class VoxtronaCloudSyncService {
       this.emit({
         devices: this.state.devices.filter((d) => d.device_id !== deviceId),
       });
-      useVoxtronaStore.getState().showToast("Mobile device unpaired");
+      useHarmonicStore.getState().showToast("Mobile device unpaired");
     }
   }
 
   private startStoreWatchers() {
     this.stopStoreWatchers();
-    this.storeUnsub = useVoxtronaStore.subscribe(() => {
+    this.storeUnsub = useHarmonicStore.subscribe(() => {
       this.broadcastDesktopState(false);
     });
     // Periodic position sync while playing (every 1.2s)
     this.stateBroadcastTimer = window.setInterval(() => {
-      const st = useVoxtronaStore.getState();
+      const st = useHarmonicStore.getState();
       if (st.playback.is_playing) {
         this.broadcastDesktopState(true);
       }
@@ -380,7 +380,7 @@ class VoxtronaCloudSyncService {
 
   public broadcastDesktopState(force = false) {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN) return;
-    const st = useVoxtronaStore.getState();
+    const st = useHarmonicStore.getState();
     const title =
       st.currentYtTrack?.title ||
       st.currentTrack?.title ||
@@ -390,7 +390,7 @@ class VoxtronaCloudSyncService {
       st.currentYtTrack?.artist ||
       st.currentTrack?.artist ||
       st.currentRadio?.genre ||
-      "Voxtrona Desktop";
+      "Harmonic Desktop";
     const album =
       st.currentYtTrack?.album ||
       st.currentTrack?.album ||
@@ -475,7 +475,7 @@ class VoxtronaCloudSyncService {
 
   private async handleRemoteCommand(cmd: Record<string, unknown>, fromName: string) {
     if (!this.state.config.allowRemoteControl) return;
-    const st = useVoxtronaStore.getState();
+    const st = useHarmonicStore.getState();
     const action = String(cmd.action || "");
 
     switch (action) {
@@ -576,7 +576,7 @@ class VoxtronaCloudSyncService {
 
     this.emit({ syncing: true });
     try {
-      const st = useVoxtronaStore.getState();
+      const st = useHarmonicStore.getState();
 
       const mapTrack = (t: typeof st.favoriteTracks[number]) => {
         const isYt = t.path.startsWith("ytmusic://");
@@ -642,7 +642,7 @@ class VoxtronaCloudSyncService {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
-          "x-voxtrona-room": roomId,
+          "x-harmonic-room": roomId,
           Authorization: `Bearer ${desktopToken}`,
         },
         body: JSON.stringify({ mode: "merge", snapshot }),
@@ -666,7 +666,7 @@ class VoxtronaCloudSyncService {
     if (!relayUrl || !roomId || !desktopToken) return;
     const resp = await fetch(`${relayUrl}/api/sync`, {
       headers: {
-        "x-voxtrona-room": roomId,
+        "x-harmonic-room": roomId,
         Authorization: `Bearer ${desktopToken}`,
       },
     });
@@ -685,7 +685,7 @@ class VoxtronaCloudSyncService {
     };
 
     // Merge any new YT favorites added on Mobile into Desktop SQLite
-    const st = useVoxtronaStore.getState();
+    const st = useHarmonicStore.getState();
     const favs = data.snapshot?.favorites || [];
     for (const f of favs) {
       if (f.video_id && !st.ytFavoriteIds[f.video_id]) {
@@ -705,4 +705,4 @@ class VoxtronaCloudSyncService {
   }
 }
 
-export const cloudSync = new VoxtronaCloudSyncService();
+export const cloudSync = new HarmonicCloudSyncService();

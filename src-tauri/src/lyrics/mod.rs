@@ -7,8 +7,8 @@ use crate::library::models::{LyricsBundle, LyricsResult};
 use align::enrich_timings;
 use parser::parse_auto;
 use providers::{
-    fetch_embedded, fetch_local_sidecars, fetch_lrclib, fetch_lyricsplus_syllable,
-    fetch_netease_optional, fetch_ytmusic_lyrics, RawLyricsCandidate,
+    fetch_better_lyrics_ttml, fetch_embedded, fetch_local_sidecars, fetch_lrclib,
+    fetch_lyricsplus_syllable, fetch_netease_optional, fetch_ytmusic_lyrics, RawLyricsCandidate,
 };
 
 pub fn make_track_key(artist: &str, title: &str, album: &str) -> String {
@@ -40,9 +40,10 @@ pub fn build_lyrics_result(
     if synced {
         enrich_timings(&mut lines, duration_secs);
     }
+    let is_ttml = raw.contains("<tt") || (raw.contains("<p ") && raw.contains("begin="));
     let sync_type = if !synced || lines.is_empty() {
         "unsynced"
-    } else if has_word_timing && id.contains("ttml") {
+    } else if has_word_timing && (id.contains("ttml") || is_ttml) {
         "syllable"
     } else if has_word_timing {
         "word"
@@ -99,16 +100,28 @@ pub async fn resolve_lyrics_bundle(
     }
 
     // 2. Cached online sources (unless force_refresh)
+    let bl_cache_key = format!("{track_key}::better-lyrics-ttml");
     let lrclib_cache_key = format!("{track_key}::lrclib-synced");
     let lrclib_plain_key = format!("{track_key}::lrclib-plain");
     let yt_cache_key = format!("{track_key}::ytmusic");
     let netease_cache_key = format!("{track_key}::netease");
 
+    let mut need_better_lyrics = force_refresh;
     let mut need_lrclib = force_refresh;
     let mut need_yt = force_refresh;
     let mut need_netease = force_refresh && include_optional_providers;
 
     if !force_refresh {
+        if let Some((src, _synced, raw)) = db.get_cached_lyrics(&bl_cache_key) {
+            raw_candidates.push(RawLyricsCandidate {
+                id: "better-lyrics-ttml".into(),
+                source: format!("{src} (Cached)"),
+                raw_text: raw,
+                priority: 105,
+            });
+        } else {
+            need_better_lyrics = true;
+        }
         if let Some((src, _synced, raw)) = db.get_cached_lyrics(&lrclib_cache_key) {
             raw_candidates.push(RawLyricsCandidate {
                 id: "lrclib-synced".into(),
@@ -151,7 +164,14 @@ pub async fn resolve_lyrics_bundle(
         }
     }
 
-    // 3. Parallel online fetches for uncached providers (including LyricsPlus Syllable/Word!)
+    // 3. Parallel online fetches for uncached providers (Better Lyrics TTML + LyricsPlus + LRCLIB + YT Music)
+    let bl_fut = async {
+        if need_better_lyrics {
+            fetch_better_lyrics_ttml(artist, title, album, duration_secs).await
+        } else {
+            None
+        }
+    };
     let lyricsplus_fut = fetch_lyricsplus_syllable(artist, title, album, duration_secs, offset_ms);
     let lrclib_fut = async {
         if need_lrclib {
@@ -179,8 +199,13 @@ pub async fn resolve_lyrics_bundle(
         }
     };
 
-    let (lp_res, lrclib_res, yt_res, netease_res) =
-        tokio::join!(lyricsplus_fut, lrclib_fut, yt_fut, netease_fut);
+    let (bl_res, lp_res, lrclib_res, yt_res, netease_res) =
+        tokio::join!(bl_fut, lyricsplus_fut, lrclib_fut, yt_fut, netease_fut);
+
+    if let Some(c) = bl_res {
+        db.save_cached_lyrics(&bl_cache_key, &c.source, true, &c.raw_text);
+        raw_candidates.push(c);
+    }
 
     for c in lrclib_res {
         let key = format!("{track_key}::{}", c.id);
@@ -288,7 +313,7 @@ mod tests {
 
     #[test]
     fn parses_standard_and_enhanced_lrc() {
-        let sample = "[00:12.50]Hello <00:12.50>Voxtrona <00:13.20>World\n[00:18.00][01:02.25]Chorus line";
+        let sample = "[00:12.50]Hello <00:12.50>Harmonic <00:13.20>World\n[00:18.00][01:02.25]Chorus line";
         let lines = parse_lrc(sample);
         assert_eq!(lines.len(), 3);
         assert!((lines[0].time_secs - 12.5).abs() < 0.01);
@@ -346,5 +371,32 @@ mod tests {
         let d0 = res.lines[0].words[0].end_secs - res.lines[0].words[0].time_secs;
         let d1 = res.lines[0].words[1].end_secs - res.lines[0].words[1].time_secs;
         assert!(d1 > d0 * 2.0, "Longer multi-syllable word should get proportionally more time");
+    }
+
+    #[test]
+    fn parses_spicy_lyrics_syllable_and_nested_bg_ttml() {
+        let ttml = r#"
+        <tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata">
+          <body><div>
+            <p begin="00:10.000" end="00:14.000" ttm:agent="v1">
+              <span begin="00:10.000" end="00:10.250">To</span><span begin="00:10.250" end="00:10.500">ge</span><span begin="00:10.500" end="00:10.800">ther</span> <span begin="00:10.900" end="00:11.500">now</span>
+              <span ttm:role="x-bg"><span begin="00:12.000" end="00:12.600">(oh</span> <span begin="00:12.600" end="00:13.400">yeah)</span></span>
+            </p>
+          </div></body>
+        </tt>"#;
+        let res = build_lyrics_result("manual", "Manual Import", ttml, 30.0, 0);
+        assert_eq!(res.sync_type, "syllable");
+        assert_eq!(res.lines.len(), 2);
+        // Main line syllables joined without spurious spaces between "To", "ge", "ther"
+        assert_eq!(res.lines[0].words.len(), 4);
+        assert_eq!(res.lines[0].words[0].text, "To");
+        assert_eq!(res.lines[0].words[1].text, "ge");
+        assert_eq!(res.lines[0].words[2].text, "ther ");
+        assert_eq!(res.lines[0].words[3].text, "now ");
+        assert!(!res.lines[0].is_bg);
+        // Nested background vocal extracted as synced bg line
+        assert!(res.lines[1].is_bg);
+        assert_eq!(res.lines[1].words.len(), 2);
+        assert!((res.lines[1].time_secs - 12.0).abs() < 0.01);
     }
 }

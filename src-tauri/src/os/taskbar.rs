@@ -164,7 +164,7 @@ mod win_impl {
                         _ => None,
                     };
                     if let Some(act) = action {
-                        let _ = app.emit("voxtrona:media-key", act);
+                        let _ = app.emit("harmonic:media-key", act);
                     }
                 }
                 return LRESULT(0);

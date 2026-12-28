@@ -15,7 +15,7 @@ import {
   ListPlus,
   Compass,
 } from "lucide-react";
-import { useVoxtronaStore } from "../store/useVoxtronaStore";
+import { useHarmonicStore } from "../store/useHarmonicStore";
 import { ArtworkImage } from "../components/ArtworkImage";
 import { api, formatTime, isTauriEnv } from "../lib/api";
 import { Track, YtPlaylistCard } from "../types";
@@ -48,7 +48,7 @@ export const PlaylistsPage: React.FC = () => {
     playYtTrack,
     openContextMenu,
     showToast,
-  } = useVoxtronaStore();
+  } = useHarmonicStore();
 
   const [selectedId, setSelectedId] = useState<string>("favorites");
   const [playlistTracks, setPlaylistTracks] = useState<Track[]>([]);
@@ -87,7 +87,7 @@ export const PlaylistsPage: React.FC = () => {
     if (!newName.trim()) return;
     const prevIds = new Set(playlists.map((p) => p.id));
     await createPlaylist(newName.trim(), newDesc.trim());
-    const latest = useVoxtronaStore.getState().playlists.find((p) => !prevIds.has(p.id));
+    const latest = useHarmonicStore.getState().playlists.find((p) => !prevIds.has(p.id));
     if (latest) {
       setPlaylistCover(latest.id, newCover);
       setSelectedId(latest.id);
@@ -100,7 +100,7 @@ export const PlaylistsPage: React.FC = () => {
   const handleExportM3u = async () => {
     if (!isTauriEnv() || selectedId === "favorites") return;
     const outPath = await save({
-      defaultPath: "voxtrona-playlist.m3u8",
+      defaultPath: "harmonic-playlist.m3u8",
       filters: [{ name: "M3U8 Playlist", extensions: ["m3u8", "m3u"] }],
     });
     if (outPath) {
@@ -254,9 +254,16 @@ export const PlaylistsPage: React.FC = () => {
         <div className="space-y-1.5">
           <button
             onClick={() => setSelectedId("favorites")}
-            className={`w-full flex items-center justify-between p-2.5 rounded-2xl vx-glass text-left transition cursor-pointer ${
-              selectedId === "favorites" ? "ring-2 ring-[var(--vx-accent)]" : "hover:bg-surface-3"
+            className={`w-full flex items-center justify-between p-2.5 rounded-2xl text-left vx-interactive cursor-pointer ${
+              selectedId === "favorites"
+                ? "border border-transparent shadow-sm"
+                : "vx-glass hover:bg-surface-3"
             }`}
+            style={
+              selectedId === "favorites"
+                ? { background: "color-mix(in srgb, var(--vx-accent) 20%, transparent)" }
+                : undefined
+            }
           >
             <div className="flex items-center gap-3">
               <div className="w-9 h-9 rounded-xl vx-badge-danger flex items-center justify-center">
@@ -264,7 +271,7 @@ export const PlaylistsPage: React.FC = () => {
               </div>
               <div>
                 <div className="text-sm font-semibold text-primary">Favorites</div>
-                <div className="text-[11px] text-muted">{favoriteTracks.length} tracks</div>
+                <div className="text-xs text-muted">{favoriteTracks.length} tracks</div>
               </div>
             </div>
           </button>
@@ -273,15 +280,22 @@ export const PlaylistsPage: React.FC = () => {
             <div
               key={pl.id}
               onClick={() => setSelectedId(pl.id)}
-              className={`flex items-center justify-between p-2.5 rounded-2xl vx-glass transition cursor-pointer ${
-                selectedId === pl.id ? "ring-2 ring-[var(--vx-accent)]" : "hover:bg-surface-3"
+              className={`flex items-center justify-between p-2.5 rounded-2xl vx-interactive cursor-pointer ${
+                selectedId === pl.id
+                  ? "border border-transparent shadow-sm"
+                  : "vx-glass hover:bg-surface-3"
               }`}
+              style={
+                selectedId === pl.id
+                  ? { background: "color-mix(in srgb, var(--vx-accent) 20%, transparent)" }
+                  : undefined
+              }
             >
               <div className="flex items-center gap-3 min-w-0">
                 {renderCover(playlistCovers[pl.id])}
                 <div className="min-w-0">
                   <div className="text-sm font-semibold text-primary truncate">{pl.name}</div>
-                  <div className="text-[11px] text-muted">{pl.track_count} tracks</div>
+                  <div className="text-xs text-muted">{pl.track_count} tracks</div>
                 </div>
               </div>
               <button
@@ -297,12 +311,20 @@ export const PlaylistsPage: React.FC = () => {
               </button>
             </div>
           ))}
+          {playlists.length === 0 && (
+            <div className="rounded-2xl p-4 border border-dashed border-border-subtle text-center space-y-1">
+              <div className="text-xs font-semibold text-primary">No custom playlists yet</div>
+              <p className="text-xs text-muted">
+                Click the + button above to create your first playlist.
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Recommended YouTube Music Playlists */}
         {recommendedPlaylists.length > 0 && (
           <div className="pt-3 border-t border-border-subtle space-y-2">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-muted flex items-center gap-1.5">
+            <div className="text-xs font-semibold uppercase tracking-wider text-muted flex items-center gap-1.5">
               <Compass className="w-3.5 h-3.5 text-accent-2" /> YT Music Picks
             </div>
             <div className="space-y-1.5">
@@ -317,13 +339,14 @@ export const PlaylistsPage: React.FC = () => {
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="text-xs font-semibold text-primary truncate">{rec.title}</div>
-                    <div className="text-[10px] text-muted truncate">{rec.subtitle}</div>
+                    <div className="text-xs text-muted truncate">{rec.subtitle}</div>
                   </div>
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       handleImportYtRec(rec);
                     }}
+                    aria-label="Save to Custom Playlists"
                     title="Save to Custom Playlists"
                     className="p-1.5 rounded-lg text-muted hover:text-primary hover:bg-surface-hover cursor-pointer"
                   >
@@ -373,6 +396,8 @@ export const PlaylistsPage: React.FC = () => {
                 />
                 <button
                   type="submit"
+                  aria-label="Save playlist changes"
+                  title="Save"
                   className="p-1.5 rounded-lg bg-[var(--vx-accent)] text-white cursor-pointer"
                 >
                   <Check className="w-4 h-4" />
@@ -380,6 +405,8 @@ export const PlaylistsPage: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setEditing(false)}
+                  aria-label="Cancel editing playlist"
+                  title="Cancel"
                   className="p-1.5 rounded-lg bg-surface-3 text-muted cursor-pointer"
                 >
                   <X className="w-4 h-4" />
@@ -448,9 +475,14 @@ export const PlaylistsPage: React.FC = () => {
         {/* Quick Add Songs Drawer */}
         {showAddPicker && selectedId !== "favorites" && (
           <div className="mt-3 p-3 rounded-2xl bg-surface-3 border border-border-subtle space-y-2 max-h-44 overflow-y-auto vx-scroll">
-            <div className="flex items-center justify-between text-[11px] font-semibold text-muted">
+            <div className="flex items-center justify-between text-xs font-semibold text-muted">
               <span>Quick Add from Favorites & Library</span>
-              <button onClick={() => setShowAddPicker(false)} className="cursor-pointer">
+              <button
+                onClick={() => setShowAddPicker(false)}
+                aria-label="Close quick add"
+                title="Close"
+                className="cursor-pointer"
+              >
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -479,8 +511,16 @@ export const PlaylistsPage: React.FC = () => {
 
         <div className="flex-1 overflow-y-auto vx-scroll mt-3 space-y-0.5">
           {playlistTracks.length === 0 ? (
-            <div className="h-52 flex items-center justify-center text-xs text-subtle">
-              Empty playlist
+            <div className="h-52 flex flex-col items-center justify-center text-center gap-2 px-4">
+              <ListMusic className="w-8 h-8 text-subtle opacity-60" />
+              <div className="text-sm font-semibold text-primary">
+                {selectedId === "favorites" ? "No favorite tracks yet" : "This playlist is empty"}
+              </div>
+              <p className="text-xs text-muted max-w-xs">
+                {selectedId === "favorites"
+                  ? "Tap the heart icon on any song to collect your favorites here."
+                  : "Use Add Tracks above or right-click any song in your library to add it."}
+              </p>
             </div>
           ) : (
             playlistTracks.map((t, idx) => (
@@ -528,6 +568,8 @@ export const PlaylistsPage: React.FC = () => {
                           handleMoveTrack(idx, -1);
                         }}
                         disabled={idx === 0}
+                        aria-label="Move track up"
+                        title="Move up"
                         className="p-1 text-subtle hover:text-primary disabled:opacity-30 cursor-pointer"
                       >
                         <ArrowUp className="w-3.5 h-3.5" />
@@ -538,6 +580,8 @@ export const PlaylistsPage: React.FC = () => {
                           handleMoveTrack(idx, 1);
                         }}
                         disabled={idx === playlistTracks.length - 1}
+                        aria-label="Move track down"
+                        title="Move down"
                         className="p-1 text-subtle hover:text-primary disabled:opacity-30 cursor-pointer"
                       >
                         <ArrowDown className="w-3.5 h-3.5" />
@@ -547,6 +591,8 @@ export const PlaylistsPage: React.FC = () => {
                           e.stopPropagation();
                           handleRemoveTrack(t.id);
                         }}
+                        aria-label="Remove track from playlist"
+                        title="Remove"
                         className="p-1 text-subtle hover:text-danger cursor-pointer"
                       >
                         <X className="w-3.5 h-3.5" />

@@ -6,29 +6,17 @@ import {
   Download,
   Upload,
   RotateCcw,
-  Image as ImageIcon,
-  Trash2,
   Sun,
   Moon,
-  Sparkles,
-  Check,
   Copy,
 } from "lucide-react";
-import { useVoxtronaStore } from "../store/useVoxtronaStore";
-import { COLLAB_THEMES, DISPLAY_FONT_OPTIONS, hexToRgba } from "../styles/themes";
+import { useHarmonicStore } from "../store/useHarmonicStore";
+import { COLLAB_THEMES, hexToRgba } from "../styles/themes";
 import { CollabTheme, VisualizerStyle } from "../types";
 import { isTauriEnv } from "../lib/api";
-
-const QUICK_PALETTES = [
-  { name: "Electric Violet", bg: "#08080f", surface: "#12121e", accent: "#8b5cf6", accent2: "#38bdf8", scheme: "dark" as const },
-  { name: "Emerald Audiophile", bg: "#050d0a", surface: "#0e1e18", accent: "#10b981", accent2: "#34d399", scheme: "dark" as const },
-  { name: "Crimson Velvet", bg: "#10060a", surface: "#200d15", accent: "#f43f5e", accent2: "#fb923c", scheme: "dark" as const },
-  { name: "Amber Vinyl", bg: "#0e0a06", surface: "#1e160e", accent: "#f59e0b", accent2: "#f97316", scheme: "dark" as const },
-  { name: "Daylight Indigo", bg: "#f4f6fb", surface: "#ffffff", accent: "#4f46e5", accent2: "#0284c7", scheme: "light" as const },
-  { name: "Warm Ivory", bg: "#faf7f2", surface: "#ffffff", accent: "#c2410c", accent2: "#d97706", scheme: "light" as const },
-  { name: "Mint Gallery", bg: "#f2faf7", surface: "#ffffff", accent: "#059669", accent2: "#0d9488", scheme: "light" as const },
-  { name: "Rose Quartz", bg: "#fdf4f8", surface: "#ffffff", accent: "#db2777", accent2: "#9333ea", scheme: "light" as const },
-];
+import { ColorsSection, QUICK_PALETTES } from "../components/themestudio/ColorsSection";
+import { AtmosphereSection } from "../components/themestudio/AtmosphereSection";
+import { SavedThemesGallery } from "../components/themestudio/SavedThemesGallery";
 
 export const ThemeStudioPage: React.FC = () => {
   const {
@@ -43,7 +31,7 @@ export const ThemeStudioPage: React.FC = () => {
     updateAppSettings,
     applyCollabTheme,
     showToast,
-  } = useVoxtronaStore();
+  } = useHarmonicStore();
 
   const initialBase = draftTheme ?? activeTheme;
 
@@ -80,7 +68,6 @@ export const ThemeStudioPage: React.FC = () => {
 
   const importFileRef = useRef<HTMLInputElement | null>(null);
 
-  // Sync if user clicked "Customize" on a different theme in Collab Hub
   useEffect(() => {
     if (!draftTheme) return;
     setThemeId(draftTheme.isCustom ? draftTheme.id : `custom-${Date.now()}`);
@@ -106,7 +93,7 @@ export const ThemeStudioPage: React.FC = () => {
   const buildTheme = (overrideId?: string): CollabTheme => ({
     id: overrideId ?? themeId,
     name: name.trim() || "My Custom Theme",
-    tagline: "Custom crafted in Voxtrona Theme Studio",
+    tagline: "Custom crafted in Harmonic Theme Studio",
     curator: "My Custom Theme",
     colorScheme,
     isCustom: true,
@@ -131,7 +118,6 @@ export const ThemeStudioPage: React.FC = () => {
     wallpaperBlur,
   });
 
-  // Live preview every change immediately on the entire desktop app!
   useEffect(() => {
     previewThemeLive(buildTheme());
   }, [
@@ -156,18 +142,16 @@ export const ThemeStudioPage: React.FC = () => {
   const handleSave = async (asNew = false) => {
     const id = asNew ? `custom-${Date.now()}` : themeId;
     if (asNew) setThemeId(id);
-    const built = buildTheme(id);
-    await saveCustomTheme(built);
+    await saveCustomTheme(buildTheme(id));
   };
 
   const handleExportJson = () => {
     const built = buildTheme();
-    const json = JSON.stringify(built, null, 2);
-    const blob = new Blob([json], { type: "application/json" });
+    const blob = new Blob([JSON.stringify(built, null, 2)], { type: "application/json" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${built.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.voxtrona-theme.json`;
+    a.download = `${built.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.harmonic-theme.json`;
     a.click();
     URL.revokeObjectURL(url);
     showToast(`Exported "${built.name}" JSON theme`);
@@ -219,12 +203,11 @@ export const ThemeStudioPage: React.FC = () => {
 
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-6">
-      {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="font-display font-bold text-2xl text-primary flex items-center gap-2.5">
             <Paintbrush className="w-6 h-6 text-accent" />
-            Theme & Color Studio
+            Theme &amp; Color Studio
           </h1>
           <p className="text-xs text-muted mt-0.5">
             Design your own custom colors, light/dark canvas, glass blur, typography, and wallpaper with instant live preview
@@ -232,13 +215,7 @@ export const ThemeStudioPage: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <input
-            ref={importFileRef}
-            type="file"
-            accept=".json"
-            onChange={handleImportFile}
-            className="hidden"
-          />
+          <input ref={importFileRef} type="file" accept=".json" onChange={handleImportFile} className="hidden" />
           <button
             onClick={() => importFileRef.current?.click()}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium bg-surface-3 vx-hover text-primary border border-border-subtle cursor-pointer"
@@ -275,10 +252,10 @@ export const ThemeStudioPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Theme Name + Save Strip */}
       <div className="rounded-3xl p-4 vx-glass flex flex-wrap items-center gap-3">
         <input
           type="text"
+          aria-label="Theme name"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Name your custom theme..."
@@ -334,9 +311,8 @@ export const ThemeStudioPage: React.FC = () => {
         </button>
       </div>
 
-      {/* Quick Starter Palettes */}
       <div className="space-y-2">
-        <div className="text-[11px] font-semibold uppercase tracking-wider text-subtle">
+        <div className="text-xs font-semibold uppercase tracking-wider text-subtle">
           Quick Starter Color Palettes
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2">
@@ -358,314 +334,58 @@ export const ThemeStudioPage: React.FC = () => {
                 <span className="w-4 h-4 rounded-full border border-border-strong" style={{ background: p.accent }} />
                 <span className="w-4 h-4 rounded-full border border-border-strong" style={{ background: p.accent2 }} />
               </div>
-              <div className="text-[10px] font-semibold text-primary truncate">{p.name}</div>
+              <div className="text-xs font-semibold text-primary truncate">{p.name}</div>
             </button>
           ))}
         </div>
       </div>
 
-      {/* Main Editor Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Left: Color Pickers & Surface Tuning */}
-        <div className="lg:col-span-6 rounded-3xl p-5 vx-glass space-y-4">
-          <h2 className="font-display font-bold text-base text-primary">Colors & Surfaces</h2>
-
-          <div className="grid grid-cols-2 gap-3.5">
-            {(
-              [
-                ["Primary Accent", accent, setAccent],
-                ["Secondary Accent", accent2, setAccent2],
-                ["Canvas Background", bg, setBg],
-                ["Card Surface Tint", surfaceHex, setSurfaceHex],
-              ] as [string, string, (v: string) => void][]
-            ).map(([label, value, setter]) => (
-              <div key={label} className="p-3 rounded-2xl bg-surface-3 border border-border-subtle space-y-2">
-                <div className="text-[11px] font-semibold text-muted">{label}</div>
-                <div className="flex items-center gap-2">
-                  <input
-                    type="color"
-                    value={value.startsWith("#") ? value : "#8b5cf6"}
-                    onChange={(e) => setter(e.target.value)}
-                    aria-label={label}
-                    className="w-9 h-9 rounded-lg border border-border-strong bg-transparent cursor-pointer shrink-0"
-                  />
-                  <input
-                    type="text"
-                    value={value}
-                    onChange={(e) => setter(e.target.value)}
-                    className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg text-xs font-mono-tech vx-input"
-                  />
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="space-y-3 pt-1">
-            <div className="space-y-1">
-              <div className="flex justify-between text-xs">
-                <span className="text-muted">Card Surface Opacity</span>
-                <span className="font-mono-tech text-primary">{Math.round(surfaceOpacity * 100)}%</span>
-              </div>
-              <input
-                type="range"
-                min={0.35}
-                max={0.98}
-                step={0.02}
-                value={surfaceOpacity}
-                onChange={(e) => setSurfaceOpacity(parseFloat(e.target.value))}
-                className="w-full vx-slider"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex justify-between text-xs">
-                <span className="text-muted">Glass Backdrop Blur</span>
-                <span className="font-mono-tech text-primary">{blurPx}px</span>
-              </div>
-              <input
-                type="range"
-                min={0}
-                max={36}
-                step={2}
-                value={blurPx}
-                onChange={(e) => setBlurPx(parseInt(e.target.value, 10))}
-                className="w-full vx-slider"
-              />
-            </div>
-
-            <label className="flex items-center justify-between p-3 rounded-2xl bg-surface-3 border border-border-subtle cursor-pointer">
-              <div>
-                <div className="text-xs font-semibold text-primary flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-accent" /> Adaptive Album Artwork Accent
-                </div>
-                <div className="text-[11px] text-muted">
-                  Automatically tint accents from currently playing song's cover art
-                </div>
-              </div>
-              <input
-                type="checkbox"
-                checked={appSettings.adaptiveArtworkColors}
-                onChange={(e) => updateAppSettings({ adaptiveArtworkColors: e.target.checked })}
-              />
-            </label>
-          </div>
-        </div>
-
-        {/* Right: Typography, Geometry, Pattern & Custom Wallpaper */}
-        <div className="lg:col-span-6 space-y-5">
-          <div className="rounded-3xl p-5 vx-glass space-y-4">
-            <h2 className="font-display font-bold text-base text-primary">
-              Typography, Geometry & Atmosphere
-            </h2>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-muted">Display Font</label>
-                <select
-                  value={fontDisplay}
-                  onChange={(e) => setFontDisplay(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl text-xs vx-input"
-                >
-                  {DISPLAY_FONT_OPTIONS.map((f) => (
-                    <option key={f.id} value={f.stack}>
-                      {f.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-muted">Backdrop Pattern</label>
-                <select
-                  value={pattern}
-                  onChange={(e) => setPattern(e.target.value as CollabTheme["pattern"])}
-                  className="w-full px-3 py-2 rounded-xl text-xs vx-input"
-                >
-                  <option value="glow">Ambient Glow Orbs</option>
-                  <option value="cybergrid">Cyberpunk Perspective Grid</option>
-                  <option value="aurora">Deep Aurora</option>
-                  <option value="vinyl">Warm Studio Matte</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted">Font Scale</span>
-                  <span className="font-mono-tech text-primary">{Math.round(fontScale * 100)}%</span>
-                </div>
-                <input
-                  type="range"
-                  min={0.85}
-                  max={1.15}
-                  step={0.02}
-                  value={fontScale}
-                  onChange={(e) => setFontScale(parseFloat(e.target.value))}
-                  className="w-full vx-slider"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted">Corner Radius</span>
-                  <span className="font-mono-tech text-primary">{radiusPx}px</span>
-                </div>
-                <input
-                  type="range"
-                  min={6}
-                  max={28}
-                  step={2}
-                  value={radiusPx}
-                  onChange={(e) => setRadiusPx(parseInt(e.target.value, 10))}
-                  className="w-full vx-slider"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-muted">UI Density</label>
-                <select
-                  value={density}
-                  onChange={(e) => setDensity(e.target.value as "compact" | "comfortable" | "spacious")}
-                  className="w-full px-3 py-2 rounded-xl text-xs vx-input"
-                >
-                  <option value="compact">Compact</option>
-                  <option value="comfortable">Comfortable</option>
-                  <option value="spacious">Spacious</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-[11px] font-semibold text-muted">Default Visualizer</label>
-                <select
-                  value={visualizer}
-                  onChange={(e) => setVisualizer(e.target.value as VisualizerStyle)}
-                  className="w-full px-3 py-2 rounded-xl text-xs vx-input"
-                >
-                  <option value="bars">Spectrum Bars</option>
-                  <option value="orb">Radial Pulse Orb</option>
-                  <option value="cybergrid">Cyberpunk Horizon</option>
-                  <option value="wave">Organic Ribbon Wave</option>
-                </select>
-              </div>
-            </div>
-          </div>
-
-          {/* Custom Wallpaper */}
-          <div className="rounded-3xl p-5 vx-glass space-y-3.5">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display font-bold text-base text-primary flex items-center gap-2">
-                <ImageIcon className="w-4 h-4 text-info" /> Custom Background Wallpaper
-              </h2>
-              {wallpaperUrl && (
-                <button
-                  onClick={() => setWallpaperUrl("")}
-                  className="text-xs text-danger hover:underline cursor-pointer"
-                >
-                  Remove
-                </button>
-              )}
-            </div>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={wallpaperUrl}
-                onChange={(e) => setWallpaperUrl(e.target.value)}
-                placeholder="Local file path or https://... image URL"
-                className="flex-1 px-3 py-2 rounded-xl text-xs font-mono-tech vx-input"
-              />
-              <button
-                type="button"
-                onClick={handlePickWallpaper}
-                className="px-3.5 py-2 rounded-xl text-xs font-semibold bg-surface-3 vx-hover text-primary border border-border-subtle cursor-pointer"
-              >
-                Browse
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted">Wallpaper Opacity</span>
-                  <span className="font-mono-tech text-primary">{Math.round(wallpaperOpacity * 100)}%</span>
-                </div>
-                <input
-                  type="range"
-                  min={0.05}
-                  max={0.65}
-                  step={0.02}
-                  value={wallpaperOpacity}
-                  onChange={(e) => setWallpaperOpacity(parseFloat(e.target.value))}
-                  className="w-full vx-slider"
-                />
-              </div>
-              <div className="space-y-1">
-                <div className="flex justify-between text-xs">
-                  <span className="text-muted">Wallpaper Blur</span>
-                  <span className="font-mono-tech text-primary">{wallpaperBlur}px</span>
-                </div>
-                <input
-                  type="range"
-                  min={0}
-                  max={24}
-                  step={1}
-                  value={wallpaperBlur}
-                  onChange={(e) => setWallpaperBlur(parseInt(e.target.value, 10))}
-                  className="w-full vx-slider"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
+        <ColorsSection
+          accent={accent}
+          accent2={accent2}
+          bg={bg}
+          surfaceHex={surfaceHex}
+          surfaceOpacity={surfaceOpacity}
+          blurPx={blurPx}
+          adaptiveArtworkColors={appSettings.adaptiveArtworkColors}
+          onChangeAccent={setAccent}
+          onChangeAccent2={setAccent2}
+          onChangeBg={setBg}
+          onChangeSurfaceHex={setSurfaceHex}
+          onChangeSurfaceOpacity={setSurfaceOpacity}
+          onChangeBlurPx={setBlurPx}
+          onToggleAdaptiveArtwork={(checked) => updateAppSettings({ adaptiveArtworkColors: checked })}
+        />
+        <AtmosphereSection
+          fontDisplay={fontDisplay}
+          fontScale={fontScale}
+          radiusPx={radiusPx}
+          density={density}
+          pattern={pattern}
+          visualizer={visualizer}
+          wallpaperUrl={wallpaperUrl}
+          wallpaperOpacity={wallpaperOpacity}
+          wallpaperBlur={wallpaperBlur}
+          onChangeFontDisplay={setFontDisplay}
+          onChangeFontScale={setFontScale}
+          onChangeRadiusPx={setRadiusPx}
+          onChangeDensity={setDensity}
+          onChangePattern={setPattern}
+          onChangeVisualizer={setVisualizer}
+          onChangeWallpaperUrl={setWallpaperUrl}
+          onChangeWallpaperOpacity={setWallpaperOpacity}
+          onChangeWallpaperBlur={setWallpaperBlur}
+          onPickWallpaper={handlePickWallpaper}
+        />
       </div>
 
-      {/* Saved Custom Themes Gallery */}
-      {customThemes.length > 0 && (
-        <section className="space-y-3 pt-2 border-t border-border-subtle">
-          <h2 className="font-display font-bold text-base text-primary">
-            My Saved Custom Themes ({customThemes.length})
-          </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-            {customThemes.map((t) => {
-              const isCurrent = activeTheme.id === t.id;
-              return (
-                <div
-                  key={t.id}
-                  className={`rounded-2xl p-4 vx-glass flex items-center justify-between gap-3 ${
-                    isCurrent ? "ring-2 ring-[var(--vx-accent)]" : ""
-                  }`}
-                >
-                  <button
-                    onClick={() => applyCollabTheme(t, false)}
-                    className="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer"
-                  >
-                    <div
-                      className="w-10 h-10 rounded-xl shrink-0 border border-border-strong flex items-center justify-center"
-                      style={{
-                        background: `linear-gradient(135deg, ${t.accent}, ${t.accent2})`,
-                      }}
-                    >
-                      {isCurrent && <Check className="w-4 h-4 text-white" />}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="text-xs font-bold text-primary truncate">{t.name}</div>
-                      <div className="text-[10px] font-mono-tech text-muted uppercase">
-                        {t.colorScheme} • {t.pattern}
-                      </div>
-                    </div>
-                  </button>
-                  <button
-                    onClick={() => deleteCustomTheme(t.id)}
-                    aria-label={`Delete ${t.name}`}
-                    className="p-1.5 rounded-lg text-subtle hover:text-danger vx-hover cursor-pointer"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
+      <SavedThemesGallery
+        themes={customThemes}
+        activeThemeId={activeTheme.id}
+        onApply={(t) => applyCollabTheme(t, false)}
+        onDelete={deleteCustomTheme}
+      />
     </div>
   );
 };

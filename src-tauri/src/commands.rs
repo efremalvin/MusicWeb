@@ -8,8 +8,9 @@ use crate::audio::engine::{AudioCommand, AudioEngineHandle};
 use crate::audio::output::list_output_devices;
 use crate::audio::types::{AudioDeviceInfo, AudioSpec, DspConfig, FrequencyPoint, PlaybackStateEvent};
 use crate::google_oauth::{
-    connect_google_oauth, disconnect as disconnect_google, get_status as get_google_status,
-    sync_youtube_library, GoogleOAuthStatus, GoogleSyncSummary,
+    clear_client_secret as clear_google_client_secret, connect_google_oauth,
+    disconnect as disconnect_google, get_status as get_google_status, sync_youtube_library,
+    GoogleOAuthStatus, GoogleSyncSummary,
 };
 use crate::library::db::LibraryDb;
 use crate::library::models::{
@@ -19,6 +20,7 @@ use crate::library::models::{
 use crate::library::scanner::{scan_folder_into_db, scan_single_file};
 use crate::lyrics::{build_lyrics_result, resolve_lyrics, resolve_lyrics_bundle};
 use crate::os::smtc::SmtcManager;
+use crate::secrets::{self, KEY_LOSSLESS_BRIDGE_PASSWORD};
 use crate::ytmusic::auth::{
     disconnect as disconnect_ytm_auth, get_auth_headers as get_ytm_auth_headers,
     get_status as get_ytm_auth_status, load_session as load_ytm_session,
@@ -33,8 +35,8 @@ use crate::ytmusic::models::{
     YtSection, YtTrack,
 };
 use crate::ytmusic::stream::{
-    check_tool_status, clear_all_stream_cache, download_yt_track_as_flac, ensure_ytdlp,
-    invalidate_stream_cache, preview_yt_quality_tier, resolve_yt_track_stream,
+    check_tool_status, clear_all_stream_cache, cold_start_probe_yt_track, download_yt_track_as_flac,
+    ensure_ytdlp, invalidate_stream_cache, preview_yt_quality_tier, resolve_yt_track_stream,
 };
 
 pub struct AppState {
@@ -159,6 +161,17 @@ pub fn invalidate_yt_cache(video_id: String) {
 }
 
 #[tauri::command]
+pub async fn yt_cold_start_probe(
+    state: State<'_, AppState>,
+    video_id: String,
+    title: String,
+    artist: String,
+) -> Result<bool, String> {
+    let bridge_cfg = state.bridge_cfg.lock().clone();
+    cold_start_probe_yt_track(&state.db, &bridge_cfg, &video_id, &title, &artist).await
+}
+
+#[tauri::command]
 pub async fn play_yt_track(
     state: State<'_, AppState>,
     video_id: String,
@@ -280,23 +293,50 @@ pub async fn download_yt_flac(
 
 #[tauri::command]
 pub fn get_lossless_bridge_config(state: State<'_, AppState>) -> LosslessBridgeConfig {
-    state.bridge_cfg.lock().clone()
+    state.bridge_cfg.lock().sanitized()
 }
 
 #[tauri::command]
 pub fn set_lossless_bridge_config(
     state: State<'_, AppState>,
-    config: LosslessBridgeConfig,
-) -> Result<(), String> {
+    mut config: LosslessBridgeConfig,
+) -> Result<LosslessBridgeConfig, String> {
+    let incoming_pw = config.password.trim().to_string();
+    if !incoming_pw.is_empty() {
+        secrets::set(KEY_LOSSLESS_BRIDGE_PASSWORD, &incoming_pw)?;
+        config.password = incoming_pw;
+    } else {
+        config.password = secrets::get(KEY_LOSSLESS_BRIDGE_PASSWORD).unwrap_or_default();
+    }
+    config.has_password = !config.password.is_empty();
+
     let quality_changed = state.bridge_cfg.lock().stream_quality != config.stream_quality;
-    *state.bridge_cfg.lock() = config.clone();
+    let sanitized = config.sanitized();
+    *state.bridge_cfg.lock() = config;
     if quality_changed {
         clear_all_stream_cache();
     }
-    if let Ok(json) = serde_json::to_string(&config) {
+    if let Ok(json) = serde_json::to_string(&sanitized) {
         state.db.set_setting("lossless_bridge_config", &json)?;
     }
-    Ok(())
+    Ok(sanitized)
+}
+
+#[tauri::command]
+pub fn clear_lossless_bridge_password(
+    state: State<'_, AppState>,
+) -> Result<LosslessBridgeConfig, String> {
+    secrets::delete(KEY_LOSSLESS_BRIDGE_PASSWORD)?;
+    let sanitized = {
+        let mut guard = state.bridge_cfg.lock();
+        guard.password.clear();
+        guard.has_password = false;
+        guard.sanitized()
+    };
+    if let Ok(json) = serde_json::to_string(&sanitized) {
+        state.db.set_setting("lossless_bridge_config", &json)?;
+    }
+    Ok(sanitized)
 }
 
 #[tauri::command]
@@ -418,7 +458,14 @@ pub fn delete_dsp_preset(state: State<'_, AppState>, name: String) -> Result<(),
 // --- Library & Folder Commands ---
 
 #[tauri::command]
-pub async fn scan_folder(state: State<'_, AppState>, folder_path: String) -> Result<usize, String> {
+pub async fn scan_folder(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    folder_path: String,
+) -> Result<usize, String> {
+    let _ = app
+        .asset_protocol_scope()
+        .allow_directory(Path::new(&folder_path), true);
     let db = state.db.clone();
     tokio::task::spawn_blocking(move || {
         db.add_watched_folder(&folder_path)?;
@@ -429,16 +476,29 @@ pub async fn scan_folder(state: State<'_, AppState>, folder_path: String) -> Res
 }
 
 #[tauri::command]
-pub async fn import_files(state: State<'_, AppState>, paths: Vec<String>) -> Result<usize, String> {
+pub async fn import_files(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+) -> Result<usize, String> {
     let db = state.db.clone();
+    let app_handle = app.clone();
     tokio::task::spawn_blocking(move || {
+        let asset_scope = app_handle.asset_protocol_scope();
         let mut count = 0usize;
         for p in paths {
             let path = Path::new(&p);
             if path.is_dir() {
+                let _ = asset_scope.allow_directory(path, true);
                 let _ = db.add_watched_folder(&p);
                 count += scan_folder_into_db(path, &db).unwrap_or(0);
             } else if let Some(track) = scan_single_file(path, &db.artwork_dir) {
+                if let Some(ref art) = track.artwork_path {
+                    let art_path = Path::new(art);
+                    if art_path.is_file() {
+                        let _ = asset_scope.allow_file(art_path);
+                    }
+                }
                 if db.upsert_track(&track).is_ok() {
                     count += 1;
                 }
@@ -451,14 +511,21 @@ pub async fn import_files(state: State<'_, AppState>, paths: Vec<String>) -> Res
 }
 
 #[tauri::command]
-pub async fn rescan_all_folders(state: State<'_, AppState>) -> Result<usize, String> {
+pub async fn rescan_all_folders(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<usize, String> {
     let db = state.db.clone();
+    let app_handle = app.clone();
     tokio::task::spawn_blocking(move || {
         db.remove_missing_files();
         let folders = db.list_watched_folders()?;
+        let scope = app_handle.asset_protocol_scope();
         let mut total = 0usize;
         for folder in folders {
-            total += scan_folder_into_db(Path::new(&folder), &db).unwrap_or(0);
+            let folder_path = Path::new(&folder);
+            let _ = scope.allow_directory(folder_path, true);
+            total += scan_folder_into_db(folder_path, &db).unwrap_or(0);
         }
         Ok(total)
     })
@@ -752,13 +819,61 @@ pub fn get_wrapped_stats(state: State<'_, AppState>, period: String) -> Result<W
     state.db.get_wrapped_stats(&period)
 }
 
-#[tauri::command]
-pub fn get_setting(state: State<'_, AppState>, key: String) -> Option<String> {
-    state.db.get_setting(&key)
+fn is_allowed_ui_setting_key(key: &str) -> bool {
+    matches!(
+        key,
+        "collab_theme_id" | "color_scheme_mode" | "custom_themes_json" | "app_settings_json"
+    )
 }
 
 #[tauri::command]
-pub fn set_setting(state: State<'_, AppState>, key: String, value: String) -> Result<(), String> {
+pub fn get_setting(state: State<'_, AppState>, key: String) -> Option<String> {
+    if !is_allowed_ui_setting_key(&key) {
+        return None;
+    }
+    state.db.get_setting(&key)
+}
+
+pub fn allow_theme_wallpapers_in_scope(app: &tauri::AppHandle, themes_json: &str) {
+    const IMAGE_EXTS: &[&str] = &["png", "jpg", "jpeg", "webp", "gif"];
+    if let Ok(items) = serde_json::from_str::<Vec<serde_json::Value>>(themes_json) {
+        let scope = app.asset_protocol_scope();
+        for item in items {
+            if let Some(url) = item.get("wallpaperUrl").and_then(|v| v.as_str()) {
+                let trimmed = url.trim();
+                if trimmed.starts_with("http://")
+                    || trimmed.starts_with("https://")
+                    || trimmed.starts_with("data:")
+                {
+                    continue;
+                }
+                let p = Path::new(trimmed);
+                let is_img = p
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .map(|e| IMAGE_EXTS.contains(&e.to_ascii_lowercase().as_str()))
+                    .unwrap_or(false);
+                if is_img && p.is_file() {
+                    let _ = scope.allow_file(p);
+                }
+            }
+        }
+    }
+}
+
+#[tauri::command]
+pub fn set_setting(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    key: String,
+    value: String,
+) -> Result<(), String> {
+    if !is_allowed_ui_setting_key(&key) {
+        return Err(format!("Disallowed UI setting key: {key}"));
+    }
+    if key == "custom_themes_json" {
+        allow_theme_wallpapers_in_scope(&app, &value);
+    }
     state.db.set_setting(&key, &value)
 }
 
@@ -799,6 +914,11 @@ pub fn google_oauth_disconnect(state: State<'_, AppState>) -> Result<(), String>
     disconnect_google(&state.db)
 }
 
+#[tauri::command]
+pub fn google_oauth_clear_secret(state: State<'_, AppState>) -> Result<GoogleOAuthStatus, String> {
+    clear_google_client_secret(&state.db)
+}
+
 // --- 1-Click Official YouTube Music Sign-In Window & Local Session Sync ---
 
 #[tauri::command]
@@ -819,7 +939,7 @@ pub async fn ytm_auth_open_login(app: tauri::AppHandle) -> Result<(), String> {
         .map_err(|e| format!("Invalid login URL: {e}"))?;
 
     let win = WebviewWindowBuilder::new(&app, "ytm-login", WebviewUrl::External(url))
-        .title("YouTube Music — Sign In (Voxtrona)")
+        .title("YouTube Music — Sign In (Harmonic)")
         .inner_size(960.0, 720.0)
         .decorations(true)
         .resizable(true)
@@ -898,7 +1018,13 @@ pub async fn ytm_auth_import_from_browser(
         return Err("Unsupported browser. Choose Edge, Chrome, Firefox, or Brave.".to_string());
     }
     let ytdlp = ensure_ytdlp().await?;
-    let tmp_cookies = std::env::temp_dir().join(format!("vx_ytm_ck_{}.txt", uuid::Uuid::new_v4()));
+    let private_dir = state
+        .db
+        .artwork_dir
+        .parent()
+        .map(|p| p.to_path_buf())
+        .unwrap_or_else(std::env::temp_dir);
+    let tmp_cookies = private_dir.join(format!("vx_ytm_ck_{}.txt", uuid::Uuid::new_v4()));
     let tmp_clone = tmp_cookies.clone();
     let b_clone = b.clone();
 
@@ -920,11 +1046,10 @@ pub async fn ytm_auth_import_from_browser(
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x08000000);
         }
-        let out = cmd
-            .output()
-            .map_err(|e| format!("Failed launching yt-dlp cookie reader: {e}"))?;
+        let out_res = cmd.output();
         let content = std::fs::read_to_string(&tmp_clone).unwrap_or_default();
         let _ = std::fs::remove_file(&tmp_clone);
+        let out = out_res.map_err(|e| format!("Failed launching yt-dlp cookie reader: {e}"))?;
         if content.trim().is_empty() {
             let err = String::from_utf8_lossy(&out.stderr);
             return Err(format!(

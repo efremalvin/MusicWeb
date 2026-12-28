@@ -57,6 +57,8 @@ export const api = {
     invoke<YtQualityPreview>("check_yt_quality", { videoId, title, artist }),
   invalidateYtCache: (videoId: string) =>
     invoke<void>("invalidate_yt_cache", { videoId }),
+  ytColdStartProbe: (videoId: string, title: string, artist: string) =>
+    invoke<boolean>("yt_cold_start_probe", { videoId, title, artist }),
   playYtTrack: (
     videoId: string,
     title: string,
@@ -87,7 +89,9 @@ export const api = {
     }),
   getLosslessBridgeConfig: () => invoke<LosslessBridgeConfig>("get_lossless_bridge_config"),
   setLosslessBridgeConfig: (config: LosslessBridgeConfig) =>
-    invoke<void>("set_lossless_bridge_config", { config }),
+    invoke<LosslessBridgeConfig>("set_lossless_bridge_config", { config }),
+  clearLosslessBridgePassword: () =>
+    invoke<LosslessBridgeConfig>("clear_lossless_bridge_password"),
   getStreamingToolsStatus: () => invoke<ToolStatus>("get_streaming_tools_status"),
   bootstrapYtdlp: () => invoke<string>("bootstrap_ytdlp"),
   preloadNextTrack: (trackId: string | null) =>
@@ -209,6 +213,7 @@ export const api = {
     invoke<{
       connected: boolean;
       client_id: string;
+      has_client_secret: boolean;
       email: string;
       name: string;
       picture: string;
@@ -220,6 +225,7 @@ export const api = {
     invoke<{
       connected: boolean;
       client_id: string;
+      has_client_secret: boolean;
       email: string;
       name: string;
       picture: string;
@@ -234,6 +240,18 @@ export const api = {
       likes_synced: number;
     }>("google_oauth_sync"),
   googleOauthDisconnect: () => invoke<void>("google_oauth_disconnect"),
+  googleOauthClearSecret: () =>
+    invoke<{
+      connected: boolean;
+      client_id: string;
+      has_client_secret: boolean;
+      email: string;
+      name: string;
+      picture: string;
+      last_sync_at: number;
+      synced_playlists: number;
+      synced_likes: number;
+    }>("google_oauth_clear_secret"),
   ytmAuthGetStatus: () =>
     invoke<{
       connected: boolean;

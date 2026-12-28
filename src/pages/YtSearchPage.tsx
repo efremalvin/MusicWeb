@@ -13,7 +13,7 @@ import {
   Clock,
   X,
 } from "lucide-react";
-import { useVoxtronaStore } from "../store/useVoxtronaStore";
+import { useHarmonicStore } from "../store/useHarmonicStore";
 import { ArtworkImage } from "../components/ArtworkImage";
 import { TrackListSkeleton } from "../components/Skeletons";
 
@@ -50,7 +50,7 @@ export const YtSearchPage: React.FC = () => {
     playYtTrack,
     downloadYtTrackFlac,
     addYtToQueue,
-  } = useVoxtronaStore();
+  } = useHarmonicStore();
 
   const [inputVal, setInputVal] = useState(ytQuery);
 
@@ -87,26 +87,23 @@ export const YtSearchPage: React.FC = () => {
 
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-6">
-      <div>
-        <h1 className="font-display font-bold text-2xl text-primary flex items-center gap-2.5">
-          <Search className="w-6 h-6 text-[var(--vx-accent-2)]" />
-          YouTube Music Search & Stream
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="font-display font-bold text-xl text-primary flex items-center gap-2">
+          <Search className="w-5 h-5 text-primary" />
+          Search
         </h1>
-        <p className="text-xs text-muted mt-0.5">
-          True lossless auto-upgrades via Local Vault or Lossless Bridge; native YT Music streams via Opus/AAC → SoXR 24/96 PCM upsampling
-        </p>
       </div>
 
       {/* Search Form + Filter Toggle */}
       <form onSubmit={handleSubmit} className="flex flex-wrap gap-2.5">
-        <div className="relative flex-1 min-w-[260px]">
+        <div className="relative flex-1 min-w-[240px]">
           <Search className="w-4 h-4 text-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={inputVal}
             onChange={(e) => setInputVal(e.target.value)}
-            placeholder="Search songs, artists, albums, live concerts on YouTube Music..."
-            className="w-full h-11 pl-10 pr-4 rounded-2xl text-sm vx-input text-primary placeholder:text-subtle focus:outline-none focus:border-[var(--vx-accent-2)]"
+            placeholder="Search YouTube Music..."
+            className="w-full h-11 pl-10 pr-4 rounded-2xl text-sm vx-input text-primary placeholder:text-subtle focus:outline-none focus:border-border-strong vx-interactive"
           />
         </div>
 
@@ -150,7 +147,7 @@ export const YtSearchPage: React.FC = () => {
       {/* Recent Search History Pills */}
       {ytSearchHistory.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] text-subtle flex items-center gap-1 mr-1">
+          <span className="text-xs text-subtle flex items-center gap-1 mr-1">
             <Clock className="w-3 h-3" /> Recent:
           </span>
           {ytSearchHistory.map((h) => (
@@ -160,7 +157,7 @@ export const YtSearchPage: React.FC = () => {
                 setInputVal(h);
                 searchYtMusic(h, ytSearchFilter);
               }}
-              className="px-2.5 py-1 rounded-full text-[11px] bg-surface-3 vx-hover text-muted hover:text-primary border border-border-subtle cursor-pointer"
+              className="px-2.5 py-1 rounded-full text-xs bg-surface-3 vx-hover text-muted hover:text-primary border border-border-subtle cursor-pointer"
             >
               {h}
             </button>
@@ -185,7 +182,7 @@ export const YtSearchPage: React.FC = () => {
           <div>
             <div className="text-base font-bold text-primary">Try an Instant Audiophile Search</div>
             <p className="text-xs text-muted mt-1">
-              Every track streams directly through Voxtrona's 64-bit DSP + SoXR 24/96 lossless mastering engine.
+              Every track streams directly through Harmonic's 64-bit DSP + SoXR 24/96 lossless mastering engine.
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-2 max-w-2xl mx-auto">
@@ -217,7 +214,7 @@ export const YtSearchPage: React.FC = () => {
             return (
               <div
                 key={track.video_id}
-                onDoubleClick={() => playYtTrack(track, ytSearchResults, true)}
+                onDoubleClick={() => playYtTrack(track, [track], true)}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   openContextMenu(e.clientX, e.clientY, { kind: "yt", track });
@@ -229,7 +226,7 @@ export const YtSearchPage: React.FC = () => {
                 }`}
               >
                 <button
-                  onClick={() => playYtTrack(track, ytSearchResults, true)}
+                  onClick={() => playYtTrack(track, [track], true)}
                   className="w-8 text-center text-xs font-mono-tech text-subtle group-hover:text-primary cursor-pointer"
                 >
                   {resolving ? (
@@ -253,7 +250,7 @@ export const YtSearchPage: React.FC = () => {
 
                 <div
                   className="min-w-0 flex-1"
-                  onClick={() => playYtTrack(track, ytSearchResults, true)}
+                  onClick={() => playYtTrack(track, [track], true)}
                 >
                   <div className="flex items-center gap-1.5">
                     <span
@@ -264,7 +261,7 @@ export const YtSearchPage: React.FC = () => {
                       {track.title}
                     </span>
                     {track.is_explicit && (
-                      <span className="text-[9px] font-bold px-1 py-0.2 rounded bg-surface-3 text-muted">
+                      <span className="text-xs font-bold px-1 py-0.2 rounded bg-surface-3 text-muted">
                         E
                       </span>
                     )}
@@ -275,7 +272,7 @@ export const YtSearchPage: React.FC = () => {
                 </div>
 
                 <span
-                  className={`hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono-tech font-semibold border ${
+                  className={`hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-mono-tech font-semibold border ${
                     trueLossless
                       ? "bg-emerald-500/15 text-success border-emerald-400/30"
                       : preview
@@ -332,7 +329,7 @@ export const YtSearchPage: React.FC = () => {
                     onClick={() => downloadYtTrackFlac(track)}
                     disabled={downloading}
                     title="Download & Master Offline as 24-bit Tagged FLAC"
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold bg-surface-3 hover:bg-[var(--vx-accent)] text-primary hover:text-primary transition cursor-pointer disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-surface-3 hover:bg-[var(--vx-accent)] text-primary hover:text-primary transition cursor-pointer disabled:opacity-60"
                   >
                     {downloading ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />

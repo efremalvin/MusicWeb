@@ -4,6 +4,7 @@ use serde_json::{json, Value};
 
 use crate::library::db::LibraryDb;
 use crate::library::models::Track;
+use crate::secrets::{self, KEY_YTM_COOKIE_HEADER, KEY_YTM_SAPISID};
 use crate::ytmusic::innertube::{extract_tracks_from_browse_json, INNERTUBE_UA};
 
 const YTM_SESSION_KEY: &str = "ytm_session_v1";
@@ -11,13 +12,21 @@ const YTM_ORIGIN: &str = "https://music.youtube.com";
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct YtmSessionStored {
+    #[serde(default, skip_serializing)]
     pub cookie_header: String,
+    #[serde(default, skip_serializing)]
     pub sapisid: String,
+    #[serde(default)]
     pub account_name: String,
+    #[serde(default)]
     pub connected_at: i64,
+    #[serde(default)]
     pub last_sync_at: i64,
+    #[serde(default)]
     pub synced_history: usize,
+    #[serde(default)]
     pub synced_likes: usize,
+    #[serde(default)]
     pub synced_playlists: usize,
 }
 
@@ -41,12 +50,22 @@ pub struct YtmSyncSummary {
 }
 
 pub fn load_session(db: &LibraryDb) -> YtmSessionStored {
-    db.get_setting(YTM_SESSION_KEY)
+    let mut s = db
+        .get_setting(YTM_SESSION_KEY)
         .and_then(|j| serde_json::from_str::<YtmSessionStored>(&j).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    if let Some(ch) = secrets::get(KEY_YTM_COOKIE_HEADER) {
+        s.cookie_header = ch;
+    }
+    if let Some(sap) = secrets::get(KEY_YTM_SAPISID) {
+        s.sapisid = sap;
+    }
+    s
 }
 
 pub fn save_session(db: &LibraryDb, session: &YtmSessionStored) -> Result<(), String> {
+    secrets::set(KEY_YTM_COOKIE_HEADER, &session.cookie_header)?;
+    secrets::set(KEY_YTM_SAPISID, &session.sapisid)?;
     let json = serde_json::to_string(session).map_err(|e| format!("Serialize error: {e}"))?;
     db.set_setting(YTM_SESSION_KEY, &json)
 }
@@ -65,6 +84,8 @@ pub fn get_status(db: &LibraryDb) -> YtmAuthStatus {
 }
 
 pub fn disconnect(db: &LibraryDb) -> Result<(), String> {
+    let _ = secrets::delete(KEY_YTM_COOKIE_HEADER);
+    let _ = secrets::delete(KEY_YTM_SAPISID);
     save_session(db, &YtmSessionStored::default())
 }
 

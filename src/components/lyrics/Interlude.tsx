@@ -8,7 +8,8 @@ interface InterludeProps {
 }
 
 /**
- * Apple Music-style 3 pulsing dots shown during instrumental breaks (> 3s).
+ * Apple Music / Spicy Lyrics 3-dot instrumental interlude (matches 00:07-00:14 of Lyric 2.mp4).
+ * Dots illuminate sequentially with a gentle scale pop and luminous white glow.
  */
 export const Interlude: React.FC<InterludeProps> = ({
   progress,
@@ -21,7 +22,7 @@ export const Interlude: React.FC<InterludeProps> = ({
   return (
     <div
       aria-label="Instrumental interlude"
-      className={`vx-interlude-enter flex items-center gap-2.5 py-2.5 ${
+      className={`vx-interlude-enter flex items-center gap-3 py-2 ${
         alignRight ? "justify-end" : "justify-start"
       }`}
     >
@@ -30,9 +31,10 @@ export const Interlude: React.FC<InterludeProps> = ({
         const segEnd = (i + 1) / 3;
         const dotFill = Math.max(0, Math.min(1, (clamped - segStart) / (segEnd - segStart)));
         const eased = dotFill * dotFill * (3 - 2 * dotFill);
-        const scale = 0.8 + eased * 0.42;
-        const liftY = -eased * 2.5;
-        const opacity = 0.22 + eased * 0.78;
+        const scale = 0.85 + eased * 0.48;
+        const liftY = -eased * 1.8;
+        const opacity = 0.26 + eased * 0.74;
+        const glowAlpha = (eased * 0.72).toFixed(2);
         return (
           <span
             key={i}
@@ -42,7 +44,12 @@ export const Interlude: React.FC<InterludeProps> = ({
             style={{
               opacity,
               transform: `translate3d(0, ${liftY.toFixed(2)}px, 0) scale(${scale.toFixed(3)})`,
-              transition: "transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 280ms ease-out",
+              boxShadow:
+                eased > 0.15
+                  ? `0 0 ${compact ? 8 : 14}px rgba(255, 255, 255, ${glowAlpha})`
+                  : undefined,
+              transition:
+                "transform 260ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease-out, box-shadow 260ms ease-out",
             }}
           />
         );

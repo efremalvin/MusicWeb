@@ -10,16 +10,17 @@ import {
   Sparkles,
   RefreshCw,
 } from "lucide-react";
-import { useVoxtronaStore } from "../store/useVoxtronaStore";
+import { useHarmonicStore } from "../store/useHarmonicStore";
 import { api, isTauriEnv } from "../lib/api";
 import { LosslessStreamQuality } from "../types";
 
 export const LosslessSourcesPage: React.FC = () => {
   const { bridgeConfig, toolStatus, updateBridgeConfig, refreshToolStatus, showToast } =
-    useVoxtronaStore();
+    useHarmonicStore();
 
   const [form, setForm] = useState(bridgeConfig);
   const [bootstrapping, setBootstrapping] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
     setForm(bridgeConfig);
@@ -27,7 +28,38 @@ export const LosslessSourcesPage: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    await updateBridgeConfig(form);
+    setFormError(null);
+    if (form.enabled) {
+      if (form.provider_type === "subsonic" && !form.base_url.trim()) {
+        setFormError("Enter a Navidrome / Subsonic server URL before enabling the bridge.");
+        return;
+      }
+      if (form.provider_type === "custom_json" && !form.custom_endpoint_template.trim()) {
+        setFormError("Enter a Custom JSON endpoint URL template before enabling the bridge.");
+        return;
+      }
+    }
+    try {
+      await updateBridgeConfig(form);
+      setForm((f) => ({ ...f, password: "" }));
+    } catch (err) {
+      setFormError(`Could not save configuration: ${String(err)}`);
+    }
+  };
+
+  const handleClearPassword = async () => {
+    if (!isTauriEnv()) {
+      setForm((f) => ({ ...f, password: "", has_password: false }));
+      return;
+    }
+    try {
+      const sanitized = await api.clearLosslessBridgePassword();
+      useHarmonicStore.setState({ bridgeConfig: sanitized });
+      setForm(sanitized);
+      showToast("Cleared saved bridge password from OS keyring");
+    } catch (err) {
+      showToast(`Failed clearing password: ${String(err)}`);
+    }
   };
 
   const handlePickDownloadDir = async () => {
@@ -60,28 +92,28 @@ export const LosslessSourcesPage: React.FC = () => {
           Lossless FLAC Sources & Streaming Bridge
         </h1>
         <p className="text-xs text-muted mt-1">
-          Configure Voxtrona's 3-Tier Audiophile Resolver: Local FLAC Vault → Connected Lossless Bridge (Navidrome/Subsonic/Custom API) → YouTube Music SoXR 24-bit/96kHz FLAC Pipeline.
+          Configure Harmonic's 3-Tier Audiophile Resolver: Local FLAC Vault → Connected Lossless Bridge (Navidrome/Subsonic/Custom API) → YouTube Music SoXR 24-bit/96kHz FLAC Pipeline.
         </p>
       </div>
 
       {/* 3-Tier Architecture Overview */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
         <div className="rounded-2xl p-4 vx-glass border border-success/30 space-y-1.5">
-          <div className="text-[10px] font-mono-tech font-bold text-success">TIER 1 • AUTOMATIC</div>
+          <div className="text-xs font-mono-tech font-bold text-success">TIER 1 • AUTOMATIC</div>
           <div className="text-sm font-bold text-primary">Local Lossless Vault Match</div>
           <p className="text-xs text-muted">
             Matches YT Music tracks against your local FLAC/WAV/ALAC library & Offline FLAC downloads for zero-latency bit-perfect playback.
           </p>
         </div>
         <div className="rounded-2xl p-4 vx-glass border border-warn/30 space-y-1.5">
-          <div className="text-[10px] font-mono-tech font-bold text-warn">TIER 2 • OPTIONAL BYOS</div>
+          <div className="text-xs font-mono-tech font-bold text-warn">TIER 2 • OPTIONAL BYOS</div>
           <div className="text-sm font-bold text-primary">Lossless FLAC Provider Bridge</div>
           <p className="text-xs text-muted">
             Connect Navidrome / Subsonic or any compatible JSON Lossless Bridge to automatically upgrade YT Music tracks to native 16/24-bit FLAC streams.
           </p>
         </div>
         <div className="rounded-2xl p-4 vx-glass border border-info/30 space-y-1.5">
-          <div className="text-[10px] font-mono-tech font-bold text-info">TIER 3 • LOSSY → PCM</div>
+          <div className="text-xs font-mono-tech font-bold text-info">TIER 3 • LOSSY → PCM</div>
           <div className="text-sm font-bold text-primary">YT Music SoXR PCM Upsampler</div>
           <p className="text-xs text-muted">
             Streams YT Music Opus/AAC (~138–160 kbps, lossy) through 33-bit libsoxr PCM upsampling for clean 64-bit DSP headroom (honestly labeled as upsampled).
@@ -126,6 +158,15 @@ export const LosslessSourcesPage: React.FC = () => {
 
       {/* Main Configuration Form */}
       <form onSubmit={handleSave} className="space-y-5">
+        {formError && (
+          <div
+            role="alert"
+            className="rounded-2xl px-4 py-3 border border-danger/40 bg-danger/10 text-xs text-danger flex items-center gap-2"
+          >
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{formError}</span>
+          </div>
+        )}
         {/* Stream Quality & Offline FLAC Folder */}
         <div className="rounded-3xl p-6 vx-glass space-y-5">
           <h2 className="font-display font-bold text-base text-primary flex items-center gap-2">
@@ -163,7 +204,7 @@ export const LosslessSourcesPage: React.FC = () => {
                 }`}
               >
                 <div className="text-xs font-bold">{title}</div>
-                <div className="text-[11px] text-muted mt-1">{desc}</div>
+                <div className="text-xs text-muted mt-1">{desc}</div>
               </button>
             ))}
           </div>
@@ -178,7 +219,7 @@ export const LosslessSourcesPage: React.FC = () => {
                   type="text"
                   value={form.download_dir}
                   onChange={(e) => setForm((f) => ({ ...f, download_dir: e.target.value }))}
-                  placeholder="C:\Users\...\Music\Voxtrona FLAC"
+                  placeholder="C:\Users\...\Music\Harmonic FLAC"
                   className="flex-1 px-3.5 py-2.5 rounded-xl text-xs font-mono-tech vx-input text-primary focus:outline-none focus:border-[var(--vx-accent)]"
                 />
                 <button
@@ -273,13 +314,37 @@ export const LosslessSourcesPage: React.FC = () => {
                 placeholder="Username"
                 className="px-3.5 py-2.5 rounded-xl text-xs vx-input text-primary"
               />
-              <input
-                type="password"
-                value={form.password}
-                onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
-                placeholder="Password / API Token"
-                className="px-3.5 py-2.5 rounded-xl text-xs vx-input text-primary"
-              />
+              <div className="space-y-1.5">
+                <div className="flex gap-2">
+                  <input
+                    type="password"
+                    value={form.password}
+                    onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+                    placeholder={
+                      form.has_password
+                        ? "Saved in OS Keyring (type to replace)"
+                        : "Password / API Token"
+                    }
+                    autoComplete="new-password"
+                    className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl text-xs vx-input text-primary"
+                  />
+                  {form.has_password && (
+                    <button
+                      type="button"
+                      onClick={handleClearPassword}
+                      className="px-3 py-2 rounded-xl text-xs font-semibold vx-badge-danger shrink-0 cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                  )}
+                </div>
+                {form.has_password && !form.password && (
+                  <div className="text-xs text-success flex items-center gap-1">
+                    <CheckCircle2 className="w-3 h-3" />
+                    Saved securely in OS Keyring
+                  </div>
+                )}
+              </div>
             </div>
           ) : (
             <div className="space-y-1.5">
@@ -292,7 +357,7 @@ export const LosslessSourcesPage: React.FC = () => {
                 placeholder="https://your-lossless-bridge.local/resolve?title={title}&artist={artist}"
                 className="w-full px-3.5 py-2.5 rounded-xl text-xs font-mono-tech vx-input text-primary"
               />
-              <p className="text-[11px] text-subtle">
+              <p className="text-xs text-subtle">
                 Expects JSON response containing <code>flac_url</code> or <code>stream_url</code> (and optional <code>sample_rate</code>, <code>bit_depth</code>).
               </p>
             </div>

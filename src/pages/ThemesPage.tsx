@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from "react";
 import { Palette, Paintbrush } from "lucide-react";
-import { useVoxtronaStore } from "../store/useVoxtronaStore";
+import { useHarmonicStore } from "../store/useHarmonicStore";
 import { CollabHubPage } from "./CollabHubPage";
 import { ThemeStudioPage } from "./ThemeStudioPage";
 
 export const ThemesPage: React.FC = () => {
-  const { activeTab, draftTheme } = useVoxtronaStore();
+  const { activeTab, draftTheme } = useHarmonicStore();
   const [sub, setSub] = useState<"gallery" | "studio">(
     activeTab === "themestudio" || draftTheme ? "studio" : "gallery"
   );

@@ -1,6 +1,6 @@
 import React, { useEffect } from "react";
 import { Clock, Play, Trash2 } from "lucide-react";
-import { useVoxtronaStore } from "../store/useVoxtronaStore";
+import { useHarmonicStore } from "../store/useHarmonicStore";
 import { ArtworkImage } from "../components/ArtworkImage";
 import { artworkToUrl, formatTime } from "../lib/api";
 
@@ -20,7 +20,7 @@ export const HistoryPage: React.FC = () => {
     clearPlayHistory,
     playDbTrackSmart,
     openContextMenu,
-  } = useVoxtronaStore();
+  } = useHarmonicStore();
 
   useEffect(() => {
     loadHistoryAndFavorites();
@@ -113,10 +113,10 @@ export const HistoryPage: React.FC = () => {
                   </div>
                   <div className="text-xs text-muted truncate">{t.artist}</div>
                 </div>
-                <span className="text-[11px] font-mono-tech text-accent-2 shrink-0">
+                <span className="text-xs font-mono-tech text-accent-2 shrink-0">
                   {t.play_count}×
                 </span>
-                <span className="text-[11px] text-subtle w-16 text-right shrink-0">
+                <span className="text-xs text-subtle w-16 text-right shrink-0">
                   {formatRelative(t.last_played_at)}
                 </span>
               </div>

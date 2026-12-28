@@ -1,6 +1,6 @@
 import React from "react";
 import { X, ShieldCheck, Cpu, Speaker, Disc3, ArrowDown, Radio } from "lucide-react";
-import { useVoxtronaStore } from "../store/useVoxtronaStore";
+import { useHarmonicStore } from "../store/useHarmonicStore";
 import { formatSampleRate } from "../lib/api";
 import { getQualityTierInfo } from "../lib/audioQuality";
 
@@ -15,7 +15,7 @@ export const SignalPathPopover: React.FC = () => {
     currentRadio,
     lastResolvedStream,
     bridgeConfig,
-  } = useVoxtronaStore();
+  } = useHarmonicStore();
 
   if (!signalPathOpen) return null;
 
@@ -83,7 +83,7 @@ export const SignalPathPopover: React.FC = () => {
                 <div className="text-xs font-semibold text-primary truncate">{activeTitle}</div>
                 {spec.codec !== "IDLE" && (
                   <span
-                    className={`text-[9px] font-mono-tech px-1.5 py-0.5 rounded font-bold shrink-0 ${
+                    className={`text-xs font-mono-tech px-1.5 py-0.5 rounded font-bold shrink-0 ${
                       spec.is_lossless
                         ? "vx-badge-success"
                         : "vx-badge-warn"
@@ -97,18 +97,18 @@ export const SignalPathPopover: React.FC = () => {
                   </span>
                 )}
               </div>
-                <div className="text-[11px] font-mono-tech text-muted mt-0.5">
+                <div className="text-xs font-mono-tech text-muted mt-0.5">
                   {spec.source_detail ||
                     `${spec.codec} • ${spec.bit_depth}-bit / ${formatSampleRate(spec.sample_rate)}`}
                 </div>
-                <div className="text-[10px] font-mono-tech text-muted mt-0.5">
+                <div className="text-xs font-mono-tech text-muted mt-0.5">
                   Quality Profile:{" "}
                   <span className="text-primary font-semibold">
                     {activeTier.label} ({activeTier.dataUsage})
                   </span>
                 </div>
               {lastResolvedStream && (
-                <div className="text-[10px] font-mono-tech text-info mt-0.5">
+                <div className="text-xs font-mono-tech text-info mt-0.5">
                   Source: {lastResolvedStream.source_codec} ({lastResolvedStream.source_bitrate_kbps} kbps
                   {lastResolvedStream.is_true_lossless ? ", Lossless" : ", Lossy"}) →{" "}
                   {lastResolvedStream.target_bit_depth}-bit /{" "}
@@ -137,9 +137,9 @@ export const SignalPathPopover: React.FC = () => {
               <div className="text-xs font-semibold text-primary">
                 {dsp.bit_perfect
                   ? "Bit-Perfect Direct Bypass"
-                  : "Voxtrona 64-Bit IEEE Float DSP"}
+                  : "Harmonic 64-Bit IEEE Float DSP"}
               </div>
-              <div className="text-[11px] text-muted mt-0.5">
+              <div className="text-xs text-muted mt-0.5">
                 {dsp.bit_perfect
                   ? "Zero DSP coloration — exact PCM sample integrity"
                   : activeDspFeatures.length > 0
@@ -147,7 +147,7 @@ export const SignalPathPopover: React.FC = () => {
                   : "Transparent 64-bit unity stage"}
               </div>
               {!dsp.bit_perfect && playback.headroom_reduction_db < -0.1 && (
-                <div className="text-[10px] font-mono-tech text-info mt-1">
+                <div className="text-xs font-mono-tech text-info mt-1">
                   Clean Boost Headroom: {playback.headroom_reduction_db.toFixed(1)} dB
                 </div>
               )}
@@ -167,7 +167,7 @@ export const SignalPathPopover: React.FC = () => {
               <div className="text-xs font-semibold text-primary">
                 {dsp.device_name ?? "Default Windows Audio Device"}
               </div>
-              <div className="text-[11px] font-mono-tech text-info">
+              <div className="text-xs font-mono-tech text-info">
                 {spec.output_mode_active} • {formatSampleRate(spec.output_sample_rate)}
               </div>
             </div>

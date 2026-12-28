@@ -22,21 +22,21 @@
 :root {
   color-scheme: light dark;
 
-  /* Dark defaults (fallback for older engines) */
-  --vx-bg: #08080f;
-  --vx-surface-1: rgba(18, 18, 30, 0.76);
-  --vx-surface-2: rgba(26, 26, 44, 0.9);
-  --vx-surface-3: rgba(255, 255, 255, 0.06);
-  --vx-surface-hover: rgba(255, 255, 255, 0.11);
+  /* Dark defaults — Spotify Desktop monochrome dark + clean rounded canvas */
+  --vx-bg: #07070a;
+  --vx-surface-1: rgba(18, 18, 24, 0.84);
+  --vx-surface-2: rgba(24, 24, 32, 0.94);
+  --vx-surface-3: rgba(255, 255, 255, 0.055);
+  --vx-surface-hover: rgba(255, 255, 255, 0.1);
   --vx-surface-active: rgba(255, 255, 255, 0.14);
-  --vx-chrome: rgba(8, 8, 16, 0.72);
-  --vx-input-bg: rgba(0, 0, 0, 0.42);
-  --vx-border: rgba(255, 255, 255, 0.09);
-  --vx-border-strong: rgba(255, 255, 255, 0.18);
+  --vx-chrome: rgba(9, 9, 13, 0.86);
+  --vx-input-bg: rgba(255, 255, 255, 0.05);
+  --vx-border: rgba(255, 255, 255, 0.08);
+  --vx-border-strong: rgba(255, 255, 255, 0.16);
 
-  --vx-text: #f4f4f9;
-  --vx-text-muted: #a1a1b5;
-  --vx-text-subtle: #71718a;
+  --vx-text: #f5f5f7;
+  --vx-text-muted: #9898a6;
+  --vx-text-subtle: #666675;
 
   --vx-accent: #8b5cf6;
   --vx-accent-2: #38bdf8;
@@ -240,10 +240,14 @@ body,
   border: 1px solid color-mix(in srgb, var(--vx-accent) 38%, transparent);
 }
 
-/* Global accessible focus ring */
-:focus-visible {
-  outline: 2px solid var(--vx-accent-2);
-  outline-offset: 2px;
+/* Remove distracting focus ring stroke on mouse/touch clicks across buttons & lyrics */
+:focus,
+:focus-visible,
+button:focus,
+button:focus-visible,
+[role="button"]:focus,
+[role="button"]:focus-visible {
+  outline: none !important;
 }
 
 /* Modern scrollbar styling per Modern Web Guidance with legacy fallback */
@@ -335,20 +339,117 @@ input[type="range"].vx-vertical {
     filter 340ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.vx-no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.vx-no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 .vx-lyric-line {
-  will-change: transform, opacity, filter;
+  will-change: transform, opacity;
   transition:
-    transform 620ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 540ms cubic-bezier(0.22, 1, 0.36, 1),
-    filter 580ms cubic-bezier(0.22, 1, 0.36, 1),
-    text-shadow 580ms cubic-bezier(0.22, 1, 0.36, 1),
-    color 420ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform 680ms cubic-bezier(0.19, 1, 0.22, 1),
+    opacity 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    text-shadow 480ms ease-out;
 }
 
 .vx-apple-lyrics-font {
   font-family: "Inter Variable", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
+}
+
+.vx-amll-host {
+  --amll-lp-font-size: 38px;
+  --amll-lp-color: #ffffff;
+  --amll-lp-hover-bg-color: rgba(10, 10, 16, 0.52);
+  --amll-lp-line-width-aspect: 0.95;
+  --amll-lp-line-padding-x: 0.45em;
+  --amll-lp-bg-line-scale: 0.68;
+  color: #ffffff;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+  line-height: 1.26;
+}
+
+.vx-amll-host > div {
+  width: 100%;
+  height: 100%;
+}
+
+/* Match reference video: crisp readable inactive lines (~0.36), zero ghosting on active line, dark-glass hover card */
+.vx-amll-host .amll-lyric-player {
+  mix-blend-mode: normal !important;
+  line-height: 1.26 !important;
+}
+
+.vx-amll-host .amll-lyric-player.dom {
+  --amll-lp-line-width-aspect: 0.95;
+  --amll-lp-line-padding-x: 0.45em;
+}
+
+.vx-amll-host [class*="lyricLine"]:not([class*="gradientMask"]) > [class*="lyricMainLineDim"] {
+  opacity: 0.36 !important;
+  mix-blend-mode: normal !important;
+}
+
+.vx-amll-host [class*="lyricLine"][class*="gradientMask"] > [class*="lyricMainLineDim"] {
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+
+.vx-amll-host [class*="lyricMainLineBright"] {
+  mix-blend-mode: normal !important;
+  --dark-mask-alpha: 0.4 !important;
+  --bright-mask-alpha: 1 !important;
+  text-shadow:
+    0 0 18px rgba(255, 255, 255, 0.28),
+    0 0 36px rgba(255, 255, 255, 0.14);
+}
+
+.vx-amll-host [class*="emphasize"] {
+  text-shadow:
+    0 0 22px rgba(255, 255, 255, 0.45),
+    0 0 42px var(--vx-accent-glow);
+}
+
+.vx-amll-host [class*="lyricLineWrapper"] {
+  border-radius: 14px !important;
+  padding: 0.36em 0.55em !important;
+}
+
+.vx-amll-host [class*="lyricLineWrapper"]:not([class*="bottomLineWrapper"]):hover {
+  background-color: rgba(8, 8, 14, 0.52) !important;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+}
+
+.vx-marquee-mask {
+  mask-image: linear-gradient(to right, transparent 0%, black 6%, black 92%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, black 6%, black 92%, transparent 100%);
+}
+
+@keyframes vx-marquee-scroll {
+  0%, 14% {
+    transform: translate3d(0, 0, 0);
+  }
+  74%, 86% {
+    transform: translate3d(var(--vx-marquee-shift, -40px), 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.vx-marquee-run {
+  animation: vx-marquee-scroll 10s ease-in-out infinite;
+}
+
+.vx-marquee-run:hover {
+  animation-play-state: paused;
 }
 
 @keyframes vx-interlude-in {
@@ -379,10 +480,29 @@ input[type="range"].vx-vertical {
   animation: vx-mesh-drift 18s ease-in-out infinite;
 }
 
+/* Apple-style fast interactive micro-feedback (150ms–220ms) */
+.vx-interactive {
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.vx-interactive:active {
+  transform: scale(0.96);
+}
+
+.vx-canvas-panel {
+  background: color-mix(in srgb, var(--vx-surface-1) 88%, var(--vx-bg));
+  border: 1px solid var(--vx-border);
+}
+
 @keyframes vx-page-fade {
   from {
     opacity: 0;
-    transform: translate3d(0, 8px, 0) scale(0.994);
+    transform: translate3d(0, 6px, 0) scale(0.996);
   }
   to {
     opacity: 1;
@@ -391,13 +511,13 @@ input[type="range"].vx-vertical {
 }
 
 .vx-page-enter {
-  animation: vx-page-fade 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: vx-page-fade 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes vx-apple-tab-in {
   from {
     opacity: 0;
-    transform: translate3d(0, 12px, 0) scale(0.985);
+    transform: translate3d(0, 8px, 0) scale(0.99);
   }
   to {
     opacity: 1;
@@ -406,45 +526,45 @@ input[type="range"].vx-vertical {
 }
 
 .vx-apple-tab-enter {
-  animation: vx-apple-tab-in 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: vx-apple-tab-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-/* Apple-style modal & app-shell depth transitions */
+/* Apple-style modal & app-shell depth transitions (snappy 220ms–260ms) */
 .vx-shell-depth {
   will-change: transform, opacity, filter;
   transition:
-    transform 480ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 420ms cubic-bezier(0.22, 1, 0.36, 1),
-    filter 440ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-radius 480ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .vx-immersive-backdrop {
   will-change: opacity, transform;
   transition:
-    opacity 440ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 520ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 250ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .vx-immersive-sheet {
   will-change: transform, opacity;
   transition:
-    transform 480ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 380ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .vx-immersive-pill {
   will-change: transform, opacity;
   transition:
-    transform 460ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 360ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .vx-immersive-art {
   will-change: transform, opacity;
   transition:
-    transform 540ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 440ms cubic-bezier(0.22, 1, 0.36, 1);
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @media (prefers-reduced-motion: reduce) {

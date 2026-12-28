@@ -138,7 +138,7 @@ fn open_cpal_shared(
     let stream_cfg: cpal::StreamConfig = default_cfg.clone().into();
 
     let err_fn = |err| {
-        eprintln!("[Voxtrona Audio] Output stream error: {err}");
+        eprintln!("[Harmonic Audio] Output stream error: {err}");
     };
 
     let stream = match default_cfg.sample_format() {
@@ -290,7 +290,7 @@ fn open_wasapi_exclusive(
     let (ready_tx, ready_rx) = std::sync::mpsc::channel::<Result<(), String>>();
 
     let handle = std::thread::Builder::new()
-        .name("voxtrona-wasapi-exclusive".to_string())
+        .name("harmonic-wasapi-exclusive".to_string())
         .spawn(move || {
             let _ = wasapi::initialize_mta();
             let setup = (|| -> Result<_, String> {

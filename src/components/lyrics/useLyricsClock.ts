@@ -15,7 +15,8 @@ export function useLyricsClock(
   positionSecs: number,
   isPlaying: boolean,
   offsetMs: number,
-  active: boolean
+  active: boolean,
+  maxFps?: number | null
 ): number {
   const effectiveTarget = (pos: number) =>
     Math.max(0, pos - AUDIO_LATENCY_COMP_SECS + offsetMs / 1000);
@@ -50,16 +51,22 @@ export function useLyricsClock(
     }
 
     let rafId = 0;
-    const tick = () => {
-      const elapsed = (performance.now() - anchorPerfRef.current) / 1000;
-      const clampedElapsed = Math.max(0, Math.min(elapsed, 0.45));
-      setNowSecs(anchorPosRef.current + clampedElapsed);
+    let lastEmit = 0;
+    const minFrameMs = maxFps && maxFps > 0 ? 1000 / Math.min(240, Math.max(24, maxFps)) : 0;
+
+    const tick = (now: number) => {
+      if (minFrameMs === 0 || now - lastEmit >= minFrameMs) {
+        lastEmit = now;
+        const elapsed = (now - anchorPerfRef.current) / 1000;
+        const clampedElapsed = Math.max(0, Math.min(elapsed, 0.45));
+        setNowSecs(anchorPosRef.current + clampedElapsed);
+      }
       rafId = requestAnimationFrame(tick);
     };
 
     rafId = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(rafId);
-  }, [active, isPlaying, offsetMs]);
+  }, [active, isPlaying, offsetMs, maxFps]);
 
   return nowSecs;
 }
